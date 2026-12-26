@@ -81,9 +81,31 @@ async function get(url,kind='json'){
 }
 function rows(data){if(!Array.isArray(data)||!data.length)return [];if(Array.isArray(data[0])){const keys=data[0];return data.slice(1).map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])))}return data}
 function series(data,keys,{active=false,min=-Infinity,max=Infinity}={}){
- return rows(data).filter(r=>!active||r.active===true||r.active===1||r.active==='true').map(r=>({t:instant(r.time_tag),v:num(keys.map(k=>r[k]).find(x=>x!==null&&x!==undefined))})).filter(p=>Number.isFinite(p.t)&&p.t<=Date.now()+60000&&p.v!==null&&p.v>=min&&p.v<=max).sort((a,b)=>a.t-b.t)
+ return rows(data).filter(r=>!active||r.active===true||r.active===1||r.active==='true').map(r=>({t:instant(r.time_tag),v:keys.map(k=>num(r[k])).find(x=>x!==null)??null})).filter(p=>Number.isFinite(p.t)&&p.t<=Date.now()+60000&&p.v!==null&&p.v>=min&&p.v<=max).sort((a,b)=>a.t-b.t)
 }
 function recent(s,maxAge){const p=s.at(-1);return p&&Date.now()-p.t<=maxAge? p:null}
+function parseWwvKp(wwv){
+ const w=typeof wwv==='string'?wwv:'';
+ const issue=w.match(/:Issued:\s*(\d{4})\s+(\w{3})\s+(\d{1,2})\s+(\d{2})(\d{2})\s+UTC/i);
+ const obs=w.match(/estimated planetary K-index at (\d{2})(\d{2}) UTC on (\d{1,2}) (\w+) was (\d+(?:\.\d+)?)/i);
+ if(!issue||!obs)return null;
+ const issued=Date.parse(issue[2]+' '+issue[3]+', '+issue[1]+' '+issue[4]+':'+issue[5]+' UTC');
+ const year=Number(issue[1]);
+ const t=[year-1,year,year+1].map(y=>Date.parse(obs[4]+' '+obs[3]+', '+y+' '+obs[1]+':'+obs[2]+' UTC')).filter(Number.isFinite).sort((a,b)=>Math.abs(a-issued)-Math.abs(b-issued))[0];
+ const v=num(obs[5]);
+ return Number.isFinite(t)&&v!==null&&v>=0&&v<=9?{t,v}:null;
+}
+function chooseKp(oneMinute,threeHour,wwv){
+ const keys=['estimated_kp','kp_index','Kp','kp','K_index'];
+ const options={min:0,max:9};
+ const fast=series(oneMinute,keys,options),slow=series(threeHour,keys,options);
+ const fallback=parseWwvKp(wwv);
+ const pick=recent(fast,30*60000)||recent(slow,4.5*3600000)||(fallback&&fallback.t<=Date.now()+60000&&Date.now()-fallback.t<=4.5*3600000?fallback:null);
+ const src=pick===fast.at(-1)?'NOAA 1-min':pick===slow.at(-1)?'NOAA 3-hour':pick?'NOAA WWV':'';
+ const history=fast.length>0?[...slow.filter(p=>p.t<fast[0].t),...fast]:slow.slice();
+ if(fallback&&(!history.length||fallback.t>history.at(-1).t)&&fallback.t<=Date.now()+60000)history.push(fallback);
+ return {pick,src,history};
+}
 function parseDaily(wwv,daily){
  const w=typeof wwv==='string'?wwv:'', d=typeof daily==='string'?daily:'';
  const lines=d.split(/\r?\n/).map(l=>l.match(/^\s*(\d{4})\s+(\d{1,2})\s+(\d{1,2})\s+(-?\d+)\s+(-?\d+)/)).filter(Boolean);
@@ -147,12 +169,12 @@ let running=false;
 async function loadData(){
  if(running)return;running=true;$('refresh').disabled=true;set('status','Fetching space-weather and ionosonde data…');
  try {
- const [k,w,b,wwv,daily,m]=await Promise.all([
- get(NOAA+'products/noaa-planetary-k-index.json'),get(NOAA+'json/rtsw/rtsw_wind_1m.json'),get(NOAA+'json/rtsw/rtsw_mag_1m.json'),get(NOAA+'text/wwv.txt','text'),get(NOAA+'text/daily-solar-indices.txt','text'),get('https://prop.kc2g.com/api/stations.json?maxage=3600')
+ const [k,k3,w,b,wwv,daily,m]=await Promise.all([
+ get(NOAA+'json/planetary_k_index_1m.json'),get(NOAA+'products/noaa-planetary-k-index.json'),get(NOAA+'json/rtsw/rtsw_wind_1m.json'),get(NOAA+'json/rtsw/rtsw_mag_1m.json'),get(NOAA+'text/wwv.txt','text'),get(NOAA+'text/daily-solar-indices.txt','text'),get('https://prop.kc2g.com/api/stations.json?maxage=3600')
  ]);
- const ks=series(k,['kp_index','Kp','kp'],{min:0,max:9}),ws=series(w,['proton_speed'],{active:true,min:100,max:3000}),bs=series(b,['bz_gsm'],{active:true,min:-100,max:100});
- const kp=recent(ks,4*3600000),wind=recent(ws,45*60000),bz=recent(bs,45*60000),q=parseDaily(wwv,daily),mu=getMuf(m);
- set('kp',fmt(kp?.v??null,1));set('kptime',local(kp?.t));set('solarWind',fmt(wind?.v??null,0,' km/s'));set('windtime',local(wind?.t));set('bz',fmt(bz?.v??null,1,' nT'));set('bztime',local(bz?.t));set('sfi',fmt(q.sfi));set('sfitime',q.sfi===null?'Unavailable':q.sfiDate);set('a',fmt(q.a));set('atime',q.a===null?'Unavailable':q.aDate);set('ssn',fmt(q.ssn));set('ssntime',q.ssn===null?'Unavailable':q.ssnDate);
+ const kpData=chooseKp(k,k3,wwv),ks=kpData.history,ws=series(w,['proton_speed'],{active:true,min:100,max:3000}),bs=series(b,['bz_gsm'],{active:true,min:-100,max:100});
+ const kp=kpData.pick,wind=recent(ws,45*60000),bz=recent(bs,45*60000),q=parseDaily(wwv,daily),mu=getMuf(m);
+ set('kp',fmt(kp?.v??null,1));set('kptime',kp?local(kp.t)+' · '+kpData.src:'Unavailable');set('solarWind',fmt(wind?.v??null,0,' km/s'));set('windtime',local(wind?.t));set('bz',fmt(bz?.v??null,1,' nT'));set('bztime',local(bz?.t));set('sfi',fmt(q.sfi));set('sfitime',q.sfi===null?'Unavailable':q.sfiDate);set('a',fmt(q.a));set('atime',q.a===null?'Unavailable':q.aDate);set('ssn',fmt(q.ssn));set('ssntime',q.ssn===null?'Unavailable':q.ssnDate);
  const geom=kp?.v??null;
  let grade='unknown',title='Insufficient data',detail='Solar flux and recent Kp are required for an assessment.',meter=0;
  if(geom!==null&&q.sfi!==null){
