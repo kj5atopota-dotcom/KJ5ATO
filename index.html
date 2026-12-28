@@ -49,7 +49,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <h2 style="margin-top:24px">Regional MUF (3000 km)</h2>
 <div class="mufvalue" id="muf">—</div>
 <div id="mufdetail" class="muted">Waiting for recent ionosonde measurements.</div>
-<p><small>Reference 3,000 km path near a reporting station. Actual MUF depends on the endpoints and path.</small></p>
+<p><small>MUF(3000 km) from the nearest recent reporting ionosonde, within 3,000 km of Russellville. It is a regional reference, not a measurement over Arkansas or a guarantee for any specific path.</small></p>
 <a href="https://prop.kc2g.com/" target="_blank" rel="noopener">View live MUF map ↗</a>
 </section>
 </div>
@@ -57,7 +57,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <h2>Band conditions</h2>
 <div class="muted" style="font-size:13px;margin-bottom:10px">Estimated mid-latitude HF favorability · day and night</div>
 <table><thead><tr><th>Band</th><th>Frequency</th><th>Day</th><th>Night</th><th>Now: regional DX*</th></tr></thead><tbody id="bands"></tbody></table>
-<p><small>*The current DX column uses MUF(3000) as a rough frequency ceiling on upper bands; day/night values use solar flux and geomagnetic activity. Local noise, absorption, antenna efficiency and shorter paths can change results. 60m: USB on fixed voice channels and observe ERP limits.</small></p>
+<p><small>*The current DX column uses a fresh MUF(3000) reading as a rough frequency ceiling on upper bands; day/night values use solar flux and geomagnetic activity. Local noise, absorption, antenna efficiency and shorter paths can change results. 60m: USB on fixed voice channels and observe ERP limits.</small></p>
 </section>
 <div class="columns">
 <section class="card"><h2>Kp history · last 24h</h2><svg id="kpchart" class="chart" viewBox="0 0 400 170" role="img" aria-label="Kp history"></svg></section>
@@ -119,10 +119,48 @@ function parseDaily(wwv,daily){
  return {sfi:wFresh&&values?num(values[1]):dFresh&&+last[4]>=0?+last[4]:null,a:wFresh&&values?num(values[2]):null,ssn:dFresh&&+last[5]>=0?+last[5]:null,sfiDate:wFresh&&values?label:day,aDate:wFresh&&values?label:'Unavailable',ssnDate:day};
 }
 function distance(lat,lon){const r=Math.PI/180,dlat=(lat-HOME.lat)*r,dlon=(lon-HOME.lon)*r;const a=Math.sin(dlat/2)**2+Math.cos(lat*r)*Math.cos(HOME.lat*r)*Math.sin(dlon/2)**2;return 6371*2*Math.asin(Math.sqrt(Math.min(1,a)))}
-function getMuf(data){
- if(!Array.isArray(data))return null;
- const stations=data.map(r=>{const s=r.station||{};const lat=num(s.latitude??s.lat),lon=num(s.longitude??s.lon??s.lng);return {name:s.name||s.code||'Ionosonde',muf:num(r.mufd),confidence:num(r.cs??r.confidence),t:instant(r.time??r.time_tag??r.timestamp),km:lat===null||lon===null?Infinity:distance(lat,lon)}}).filter(r=>r.muf!==null&&r.muf>=2&&r.muf<=60&&r.km<=3000&&(r.confidence===null||r.confidence===-1||r.confidence>=50)&&(!Number.isFinite(r.t)||Date.now()-r.t<=3600000&&r.t<=Date.now()+60000)).sort((a,b)=>a.km-b.km);
- return stations[0]||null;
+const MUF_URL='https://prop.kc2g.com/api/stations.json';
+const MUF_MAX_AGE=60*60000, MUF_STALE_LIMIT=6*3600000;
+const MUF_CACHE_KEY='nsar-muf3000-station-v2';
+function validMuf(r,maxAge,now=Date.now()){
+ return !!r&&Number.isFinite(r.muf)&&r.muf>=2&&r.muf<=60&&Number.isFinite(r.km)&&r.km>=0&&r.km<=3000&&
+ (r.confidence===null||r.confidence===-1||(Number.isFinite(r.confidence)&&r.confidence>=50&&r.confidence<=100))&&
+ Number.isFinite(r.t)&&r.t<=now+60000&&now-r.t<=maxAge;
+}
+function getMuf(data,now=Date.now()){
+ if(!Array.isArray(data))return {current:null,stale:null};
+ const stations=data.filter(r=>r&&typeof r==='object').map(r=>{
+  const s=r.station||{},lat=num(s.latitude??s.lat),lon=num(s.longitude??s.lon??s.lng);
+  const validCoords=lat!==null&&Math.abs(lat)<=90&&lon!==null&&lon>=-180&&lon<=360;
+  const normalizedLon=validCoords?((lon+540)%360)-180:null;
+  return {name:String(s.name||s.code||'Ionosonde'),code:String(s.code||''),muf:num(r.mufd),confidence:num(r.cs??r.confidence),t:instant(r.time??r.time_tag??r.timestamp),km:validCoords?distance(lat,normalizedLon):Infinity};
+ }).filter(r=>validMuf(r,MUF_STALE_LIMIT,now));
+ const current=stations.filter(r=>validMuf(r,MUF_MAX_AGE,now)).sort((a,b)=>a.km-b.km||b.t-a.t)[0]||null;
+ const stale=stations.sort((a,b)=>b.t-a.t||a.km-b.km)[0]||null;
+ return {current,stale};
+}
+function readMufCache(){
+ try{const r=JSON.parse(localStorage.getItem(MUF_CACHE_KEY)||'null');return validMuf(r,MUF_STALE_LIMIT)?r:null}catch{return null}
+}
+function writeMufCache(r){
+ try{localStorage.setItem(MUF_CACHE_KEY,JSON.stringify(r))}catch{/* Storage may be unavailable. */}
+}
+async function loadMuf(){
+ // The unfiltered endpoint is the primary source; filter timestamps locally.
+ let data=await get(MUF_URL);
+ if(!Array.isArray(data))data=await get(MUF_URL+'?maxage=3600');
+ const {current,stale}=getMuf(data),cached=readMufCache();
+ if(current){writeMufCache(current);return {...current,kind:'live'}}
+ if(validMuf(cached,MUF_MAX_AGE))return {...cached,kind:'cached'};
+ const last=[stale,cached].filter(r=>validMuf(r,MUF_STALE_LIMIT)).sort((a,b)=>b.t-a.t||a.km-b.km)[0];
+ return last?{...last,kind:'stale'}:null;
+}
+function showMuf(mu){
+ if(!mu){set('muf','Unavailable');set('mufdetail','No valid recent ionosonde reading within 3,000 km of Russellville.');return}
+ const age=Math.max(0,Math.round((Date.now()-mu.t)/60000));
+ const quality=mu.kind==='stale'?'STALE — not used for DX outlook':mu.kind==='cached'?'Cached recent reading':'Nearest reporting ionosonde';
+ set('muf',fmt(mu.muf,1,' MHz'));
+ set('mufdetail',quality+' · '+mu.name+(mu.code?' ('+mu.code+')':'')+' · '+Math.round(mu.km)+' km from Russellville · '+local(mu.t)+' ('+age+' min ago)');
 }
 const BANDS=[['160m','1.8',1.9],['80m','3.5',3.8],['60m','5.3',5.4],['40m','7',7.2],['30m','10.1',10.12],['20m','14',14.2],['17m','18',18.1],['15m','21',21.3],['12m','24.9',24.94],['10m','28',28.4]];
 function estimate(i,night,kp,a,sfi){
@@ -170,10 +208,10 @@ async function loadData(){
  if(running)return;running=true;$('refresh').disabled=true;set('status','Fetching space-weather and ionosonde data…');
  try {
  const [k,k3,w,b,wwv,daily,m]=await Promise.all([
- get(NOAA+'json/planetary_k_index_1m.json'),get(NOAA+'products/noaa-planetary-k-index.json'),get(NOAA+'json/rtsw/rtsw_wind_1m.json'),get(NOAA+'json/rtsw/rtsw_mag_1m.json'),get(NOAA+'text/wwv.txt','text'),get(NOAA+'text/daily-solar-indices.txt','text'),get('https://prop.kc2g.com/api/stations.json?maxage=3600')
+ get(NOAA+'json/planetary_k_index_1m.json'),get(NOAA+'products/noaa-planetary-k-index.json'),get(NOAA+'json/rtsw/rtsw_wind_1m.json'),get(NOAA+'json/rtsw/rtsw_mag_1m.json'),get(NOAA+'text/wwv.txt','text'),get(NOAA+'text/daily-solar-indices.txt','text'),loadMuf()
  ]);
  const kpData=chooseKp(k,k3,wwv),ks=kpData.history,ws=series(w,['proton_speed'],{active:true,min:100,max:3000}),bs=series(b,['bz_gsm'],{active:true,min:-100,max:100});
- const kp=kpData.pick,wind=recent(ws,45*60000),bz=recent(bs,45*60000),q=parseDaily(wwv,daily),mu=getMuf(m);
+ const kp=kpData.pick,wind=recent(ws,45*60000),bz=recent(bs,45*60000),q=parseDaily(wwv,daily),mu=m;
  set('kp',fmt(kp?.v??null,1));set('kptime',kp?local(kp.t)+' · '+kpData.src:'Unavailable');set('solarWind',fmt(wind?.v??null,0,' km/s'));set('windtime',local(wind?.t));set('bz',fmt(bz?.v??null,1,' nT'));set('bztime',local(bz?.t));set('sfi',fmt(q.sfi));set('sfitime',q.sfi===null?'Unavailable':q.sfiDate);set('a',fmt(q.a));set('atime',q.a===null?'Unavailable':q.aDate);set('ssn',fmt(q.ssn));set('ssntime',q.ssn===null?'Unavailable':q.ssnDate);
  const geom=kp?.v??null;
  let grade='unknown',title='Insufficient data',detail='Solar flux and recent Kp are required for an assessment.',meter=0;
@@ -183,11 +221,11 @@ async function loadData(){
   detail='Kp '+geom.toFixed(1)+' · SFI '+q.sfi+'. '+(bz&&bz.v<-5?'Southward IMF may increase disturbance.':'Upper bands depend on solar ionization and path.');
  }
  set('prop',title);$('prop').className=grade;set('propdetail',detail);$('meter').style.width=meter+'%';
- set('muf',mu?fmt(mu.muf,1,' MHz'):'Unavailable');set('mufdetail',mu?mu.name+' · '+Math.round(mu.km)+' km from Russellville'+(Number.isFinite(mu.t)?' · '+local(mu.t):' · reported within last hour'):'No recent regional station data, or the feed could not be reached.');
- buildBands(geom,q.a,q.sfi,mu?.muf??null);
+ showMuf(mu);
+ buildBands(geom,q.a,q.sfi,mu&&mu.kind!=='stale'?mu.muf:null);
  chart('kpchart',ks,0,9,'#65e9ae');const bs24=bs.filter(x=>x.t>=Date.now()-86400000);const lim=Math.max(10,...bs24.map(x=>Math.ceil(Math.abs(x.v)/5)*5));chart('bzchart',bs,-lim,lim,'#60c8ff');
- const missing=[!kp&&'Kp',!wind&&'wind',!bz&&'Bz',q.sfi===null&&'SFI',q.a===null&&'A-index',q.ssn===null&&'sunspots',!mu&&'MUF'].filter(Boolean);
- set('status',missing.length?'Unavailable or stale: '+missing.join(', '):'All feeds updated.');set('updated','Checked: '+local(Date.now()));
+ const missing=[!kp&&'Kp',!wind&&'wind',!bz&&'Bz',q.sfi===null&&'SFI',q.a===null&&'A-index',q.ssn===null&&'sunspots',(!mu||mu.kind==='stale')&&'MUF'].filter(Boolean);
+ set('status',missing.length?'Unavailable or stale: '+missing.join(', '):mu?.kind==='cached'?'NOAA updated; MUF uses cached recent measurement.':'All feeds updated.');set('updated','Checked: '+local(Date.now()));
  }catch(e){console.error(e);set('status','Unexpected error: '+e.message)}finally{running=false;$('refresh').disabled=false}
 }
 $('refresh').addEventListener('click',loadData);buildBands(null,null,null,null);loadData();setInterval(loadData,300000);
