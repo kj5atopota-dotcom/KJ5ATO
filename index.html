@@ -35,6 +35,19 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 .solar-image .solar-placeholder{padding:20px;color:var(--muted);font-size:14px;text-align:center}
 .solar-image .solar-placeholder[hidden]{display:none}
 @media(max-width:670px){.solar-card{grid-template-columns:1fr;gap:14px}.solar-image{max-width:320px;margin:auto}.solar-card .solar-copy{text-align:left}}
+ .station-fields,.calc-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;margin:12px 0}
+.station-fields label,.calc-fields label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:13px}
+.station-fields input,.calc-fields input,.calc-fields select{background:#0d2541;border:1px solid #395d81;padding:10px;border-radius:8px;min-width:0;width:100%;color:#fff;font:inherit}
+.station-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.secondary-button{background:#193653}
+.station-location{font-size:20px;font-weight:bold;color:var(--good)}
+.calc-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.calc-results .metric strong{font-size:21px;line-height:1.3}
+.calc-sub{margin-top:24px;margin-bottom:10px}
+details.station-settings{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:14px}
+details.station-settings summary{cursor:pointer;font-weight:bold;color:var(--muted)}
+@media(max-width:670px){.station-fields,.calc-fields,.calc-results{grid-template-columns:repeat(2,minmax(0,1fr))}.calc-results .metric strong{font-size:18px}}
+@media(max-width:390px){.station-fields,.calc-fields{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -42,7 +55,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <header class="card">
 <div class="brand-logo" role="img" aria-label="Natural State Amateur Radio camping and radio logo, KJ5ATO"></div>
 <h1>Natural State Amateur Radio</h1>
-<div class="muted">Live HF dashboard for KJ5ATO · Russellville, Arkansas</div>
+<div class="muted">Live HF dashboard by KJ5ATO</div>
 <div class="utc-clock" aria-label="Zulu time in UTC">
 <small>ZULU TIME · UTC</small>
 <time id="zuluClock">--:--:--Z</time>
@@ -51,6 +64,26 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <div class="tools"><button id="refresh">Refresh now</button><span id="updated" class="muted">Loading…</span></div>
 <div class="status" id="status" aria-live="polite"></div>
 </header>
+<section class="card">
+<h2>Your station location</h2>
+<div class="station-location" id="stationLabel">Russellville, Arkansas</div>
+<p><small id="stationCoords">—</small></p>
+<details class="station-settings" id="stationSettings">
+<summary>Set or change location</summary>
+<div class="station-fields">
+<label>Station / city name (optional)<input id="stationName" maxlength="70" placeholder="e.g. Little Rock, AR"></label>
+<label>Maidenhead locator (4, 6 or 8 characters)<input id="stationGrid" maxlength="8" placeholder="EM35kg" autocomplete="off" autocapitalize="characters"></label>
+<button id="applyGrid" type="button">Use grid locator</button>
+<label>Latitude (decimal degrees)<input id="stationLat" type="number" step="any" min="-90" max="90" placeholder="35.28"></label>
+<label>Longitude (decimal degrees)<input id="stationLon" type="number" step="any" min="-180" max="180" placeholder="-93.13"></label>
+<button id="applyCoords" type="button">Use coordinates</button>
+<label>Display time zone (optional)<input id="stationTZ" placeholder="America/Chicago"></label>
+</div>
+<div class="station-actions"><button id="deviceLocation" type="button">Use approximate device location</button><button id="resetLocation" type="button" class="secondary-button">Reset to Russellville</button></div>
+<p><small>Location is saved in this browser, not an account. Device location is requested only when you select it and rounded to 0.01°. Selected coordinates are used for the NOAA weather alert lookup. Leave the time zone blank for your device time zone.</small></p>
+</details>
+<p id="stationStatus" class="muted" role="status">MUF, solar day/night and local absorption follow your selected location.</p>
+</section>
 <div class="columns">
 <section class="card">
 <h2>Space weather</h2>
@@ -68,11 +101,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <div id="prop" class="unknown">Waiting for data</div>
 <div class="track"><span id="meter"></span></div>
 <p id="propdetail" class="muted">A qualitative space-weather assessment, not measured signal strength or local noise.</p>
-<p><small>Local time: <span id="localtime">—</span></small></p>
+<p><small>Station display time: <span id="localtime">—</span></small></p>
 <h2 style="margin-top:24px">Regional MUF (3000 km)</h2>
 <div class="mufvalue" id="muf">—</div>
 <div id="mufdetail" class="muted">Waiting for recent ionosonde measurements.</div>
-<p><small>MUF(3000 km) from the nearest recent reporting ionosonde, within 3,000 km of Russellville. It is a regional reference, not a measurement over Arkansas or a guarantee for any specific path.</small></p>
+<p><small>MUF(3000 km) from a recent reporting ionosonde within 3,000 km of your selected station. It is a regional reference, not a direct measurement over your location or a guarantee for any specific path.</small></p>
 <a href="https://prop.kc2g.com/" target="_blank" rel="noopener">View live MUF map ↗</a>
 </section>
 </div>
@@ -93,20 +126,20 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 </section>
 <section class="card">
 <h2>Band conditions</h2>
-<div class="muted" style="font-size:13px;margin-bottom:10px">Estimated mid-latitude HF favorability · day and night</div>
+<div class="muted" style="font-size:13px;margin-bottom:10px">Estimated mid-latitude HF favorability · selected station day and night</div>
 <table><thead><tr><th>Band</th><th>Frequency</th><th>Day</th><th>Night</th><th>Now: regional DX*</th></tr></thead><tbody id="bands"></tbody></table>
 <p><small>*The current DX column uses a fresh MUF(3000) reading as a rough frequency ceiling on upper bands; day/night values use solar flux and geomagnetic activity. Without a fresh MUF, the current column is a time-of-day and space-weather estimate only. Local noise, absorption, antenna efficiency and shorter paths can change results. 60m: USB on fixed voice channels and observe ERP limits.</small></p>
 <a href="https://pskreporter.info/pskmap" target="_blank" rel="noopener">Check actual digital-mode reception on PSKReporter ↗</a>
 </section>
 <section class="card">
-<h2>HF noise analysis · Russellville, AR</h2>
+<h2 id="noiseHeading">HF noise analysis</h2>
 <div class="metrics">
-<div class="metric"><small>Regional storm alerts (NWS)</small><strong id="stormNoise">Loading…</strong><small id="stormNoiseDetail">Checking nearby-state severe weather alerts.</small></div>
+<div class="metric"><small>Storm alerts (NWS)</small><strong id="stormNoise">Loading…</strong><small id="stormNoiseDetail">Checking alerts for your selected region or point.</small></div>
 <div class="metric"><small>D-region absorption (NOAA)</small><strong id="hfAbsorption">Loading…</strong><small id="absorptionDetail">Signal attenuation, not noise.</small></div>
 </div>
 <p class="muted" style="font-size:13px">Storm alerts are a QRN (natural noise) clue, not a lightning sensor. D-RAP measures modeled absorption, not the S-meter. Kp and solar wind describe propagation disturbance, not local RFI.</p>
 <table class="noise-table"><thead><tr><th>Band</th><th>Typical lightning-noise susceptibility</th><th>Your last reading</th></tr></thead><tbody id="noiseBands"></tbody></table>
-<h2 style="margin-top:18px">FT-710 noise check</h2>
+<h2 style="margin-top:18px">Receiver noise check</h2>
 <p class="muted" style="font-size:13px">Tune to a quiet frequency with the same mode, bandwidth, RF gain, preamp, attenuator and antenna for comparisons. Record with noise blanker off; compare with it on. Readings stay in this browser.</p>
 <div class="noise-inputs">
 <label>Band<select id="noiseBand"></select></label>
@@ -121,6 +154,35 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <p><small>For suspected local interference, receive-only tests: unplug nearby nonessential electronics one at a time, compare NB on/off, check different antennas or a battery-powered receiver. Never open energized electrical equipment. Individual signatures cannot establish the source.</small></p>
 <p><small>Sources: <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a> · <a href="https://www.spaceweather.gov/products/d-region-absorption-predictions-d-rap" target="_blank" rel="noopener">NOAA D-RAP</a> · <a href="https://sws.bom.gov.au/Educational/5/2/2" target="_blank" rel="noopener">HF noise background</a></small></p>
 </section>
+<section class="card" id="radioTools">
+<h2>Amateur radio calculators</h2>
+<div class="calc-fields">
+<label>Band preset<select id="calcBand"><option value="">Custom frequency</option><option value="1.9">160m</option><option value="3.8">80m</option><option value="5.357">60m</option><option value="7.15">40m</option><option value="10.125">30m</option><option value="14.2" selected>20m</option><option value="18.1">17m</option><option value="21.2">15m</option><option value="24.94">12m</option><option value="28.4">10m</option><option value="50.2">6m</option><option value="146.52">2m</option><option value="446">70cm</option></select></label>
+<label>Frequency (MHz)<input id="calcFreq" type="number" min="0.1" max="1300" step="any" value="14.2"></label>
+</div>
+<h3 class="calc-sub">Antenna dimensions</h3>
+<div class="calc-results" id="antennaResults"></div>
+<p><small>Dipole and EFHW: 468 ÷ MHz; quarter-wave radiator: 234 ÷ MHz; full-wave wire loop: approx. 1005 ÷ MHz. These are initial wire lengths, not a guarantee of resonance. Cut slightly long, measure with an antenna analyzer and trim safely. A radial is an approximate quarter-wave starting point for elevated radial systems; ground-mounted systems work differently. <a href="https://www.arrl.org/single-band-dipoles" target="_blank" rel="noopener">ARRL dipole guide</a>.</small></p>
+<h3 class="calc-sub">Coax &amp; transmission line</h3>
+<div class="calc-fields">
+<label>Velocity factor (%)<input id="calcVF" type="number" min="1" max="100" step="any" value="66"></label>
+<label>Feedline length (ft)<input id="calcCoaxLength" type="number" min="0" step="any" value="50"></label>
+<label>Loss (dB / 100 ft at selected MHz)<input id="calcCoaxLoss" type="number" min="0" step="any" placeholder="Manufacturer specification"></label>
+</div>
+<div class="calc-results" id="coaxResults"></div>
+<p><small>Electrical lengths use velocity factor relative to free space. Attenuation assumes a matched line and the cable specification at your selected frequency.</small></p>
+<h3 class="calc-sub">SWR &amp; reflected power</h3>
+<div class="calc-fields">
+<label>Measured SWR (ratio)<input id="calcSWR" type="number" min="1" step="any" value="1.5"></label>
+<label>Forward power (W)<input id="calcPower" type="number" min="0" step="any" value="100"></label>
+</div>
+<div class="calc-results" id="swrResults"></div>
+<p><small>Reflected power is based on the measured SWR at the measurement point; it is not an antenna efficiency estimate.</small></p>
+<h3 class="calc-sub">Grid distance &amp; bearing</h3>
+<div class="calc-fields"><label>Destination Maidenhead grid<input id="targetGrid" maxlength="8" placeholder="e.g. FN31pr" autocapitalize="characters"></label></div>
+<div class="calc-results" id="bearingResults"></div>
+<p><small>Great-circle distance and initial true bearing from your selected station's coordinates to the destination grid center.</small></p>
+</section>
 <div class="columns">
 <section class="card"><h2>Kp history · last 24h</h2><svg id="kpchart" class="chart" viewBox="0 0 400 170" role="img" aria-label="Kp history"></svg></section>
 <section class="card"><h2>Bz history · last 24h</h2><svg id="bzchart" class="chart" viewBox="0 0 400 170" role="img" aria-label="Bz history"></svg><small>Negative Bz means southward IMF; sustained southward fields can increase geomagnetic disturbance.</small></section>
@@ -134,16 +196,88 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 </main>
 <script>
 const NOAA='https://services.swpc.noaa.gov/';
-const TZ='America/Chicago';
-const HOME={lat:35.28,lon:-93.13}; // Russellville city centre, not a personal address.
+const DEFAULT_HOME={lat:35.28,lon:-93.13,label:'Russellville, Arkansas',tz:'America/Chicago',isDefault:true};
+let HOME={...DEFAULT_HOME},TZ=DEFAULT_HOME.tz,locationRevision=0;
+const LOCATION_KEY='nsar-location-v1';
 const $=id=>document.getElementById(id);
 const num=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?null:Number(v);
 const fmt=(v,d=0,unit='')=>v===null?'—':v.toFixed(d)+unit;
 const instant=v=>{if(typeof v==='number')return v<1e12?v*1000:v;if(!v)return NaN;let s=String(v).replace(' ','T');if(/^\d{4}-\d\d-\d\dT/.test(s)&&!/(Z|[+-]\d\d:?\d\d)$/i.test(s))s+='Z';return Date.parse(s)};
 const local=t=>Number.isFinite(t)?new Date(t).toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):'Unavailable';
 const set=(id,value)=>$(id).textContent=value;
-async function get(url,kind='json'){
- const c=new AbortController(),timer=setTimeout(()=>c.abort(),15000);
+function gridToCoords(value){
+ const grid=String(value||'').trim().toUpperCase();
+ if(!/^[A-R]{2}[0-9]{2}(?:[A-X]{2}(?:[0-9]{2})?)?$/.test(grid))return null;
+ let lon=(grid.charCodeAt(0)-65)*20-180+Number(grid[2])*2;
+ let lat=(grid.charCodeAt(1)-65)*10-90+Number(grid[3]);
+ let width=2,height=1;
+ if(grid.length>=6){width/=24;height/=24;lon+=(grid.charCodeAt(4)-65)*width;lat+=(grid.charCodeAt(5)-65)*height;}
+ if(grid.length===8){width/=10;height/=10;lon+=Number(grid[6])*width;lat+=Number(grid[7])*height;}
+ return {lat:lat+height/2,lon:lon+width/2,grid};
+}
+function coordsToGrid(lat,lon){
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return '';
+ const x=Math.min(359.99999999,lon+180),y=Math.min(179.99999999,lat+90);
+ const a=Math.floor(x/20),b=Math.floor(y/10),rx=x-a*20,ry=y-b*10;
+ const c=Math.floor(rx/2),d=Math.floor(ry);
+ const e=Math.min(23,Math.floor((rx-c*2)*12)),f=Math.min(23,Math.floor((ry-d)*24));
+ return String.fromCharCode(65+a,65+b)+c+d+String.fromCharCode(97+e,97+f);
+}
+function validZone(zone){try{new Intl.DateTimeFormat('en-US',{timeZone:zone});return typeof zone==='string'&&zone.length>0}catch{return false}}
+function deviceZone(){return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}
+function normalizeLocation(data){
+ if(!data||!Number.isFinite(data.lat)||!Number.isFinite(data.lon)||Math.abs(data.lat)>90||Math.abs(data.lon)>180)return null;
+ const isDefault=data.isDefault===true&&data.lat===DEFAULT_HOME.lat&&data.lon===DEFAULT_HOME.lon;
+ return {lat:data.lat,lon:data.lon,label:String(data.label||coordsToGrid(data.lat,data.lon)).trim().slice(0,70),tz:validZone(data.tz)?data.tz:deviceZone(),isDefault,grid:data.grid&&gridToCoords(data.grid)?String(data.grid).toUpperCase():coordsToGrid(data.lat,data.lon)};
+}
+function locationKey(){return HOME.isDefault?'default':HOME.lat.toFixed(4)+','+HOME.lon.toFixed(4)}
+function renderLocation(){
+ set('stationLabel',HOME.label||HOME.grid||'Your station');
+ set('stationCoords','Grid '+(HOME.grid||coordsToGrid(HOME.lat,HOME.lon))+' · '+HOME.lat.toFixed(4)+'°, '+HOME.lon.toFixed(4)+'° · '+TZ);
+ set('noiseHeading','HF noise analysis · '+HOME.label);
+ $('stationName').value=HOME.isDefault?'':HOME.label;
+ $('stationGrid').value=HOME.grid||coordsToGrid(HOME.lat,HOME.lon);
+ $('stationLat').value=HOME.lat.toFixed(6);$('stationLon').value=HOME.lon.toFixed(6);
+ $('stationTZ').value=TZ;
+}
+function applyLocation(data,refresh=true){
+ const next=normalizeLocation(data);
+ if(!next){set('stationStatus','Invalid location. Check latitude, longitude or grid.');return false;}
+ HOME=next;TZ=next.tz;locationRevision++;
+ let saved=true;try{localStorage.setItem(LOCATION_KEY,JSON.stringify(next))}catch{saved=false}
+ renderLocation();set('stationStatus',saved?'Location saved on this device.':'Browser storage unavailable; location is session-only.');
+ if(refresh){
+  noiseRecords=readNoise();renderNoiseBands();set('noiseResult','Record receiver readings for this station.');
+  $('muf').className='mufvalue unknown';set('muf','Updating…');set('mufdetail','Finding recent ionosondes near your selected station.');
+  set('stormNoise','Updating…');set('hfAbsorption','Updating…');weatherNoise=null;
+  set('prop','Updating…');$('prop').className='unknown';buildBands(null,null,null,null);renderCalculators();loadData();
+ }
+ return true;
+}
+function initLocation(){
+ let saved=null;try{saved=JSON.parse(localStorage.getItem(LOCATION_KEY)||'null')}catch{}
+ HOME=normalizeLocation(saved)||normalizeLocation(DEFAULT_HOME);TZ=HOME.tz;renderLocation();
+ function applyInput(coords){
+  const zone=$('stationTZ').value.trim()||deviceZone();
+  if(!validZone(zone)){set('stationStatus','Invalid time zone; use e.g. America/Chicago or leave it blank.');return}
+  if(!coords){set('stationStatus','Enter a valid 4, 6 or 8 character grid or both decimal coordinates.');return}
+  const label=$('stationName').value.trim()||coords.grid||coordsToGrid(coords.lat,coords.lon);
+  applyLocation({...coords,label,tz:zone,isDefault:false});
+ }
+ $('applyGrid').addEventListener('click',()=>applyInput(gridToCoords($('stationGrid').value)));
+ $('applyCoords').addEventListener('click',()=>{
+  const lat=num($('stationLat').value),lon=num($('stationLon').value);
+  applyInput(lat===null||lon===null||Math.abs(lat)>90||Math.abs(lon)>180?null:{lat,lon});
+ });
+ $('resetLocation').addEventListener('click',()=>applyLocation(DEFAULT_HOME));
+ $('deviceLocation').addEventListener('click',()=>{
+  if(!navigator.geolocation){set('stationStatus','Device location unavailable. Use a grid or enter coordinates.');return}
+  set('stationStatus','Requesting approximate device location…');
+  navigator.geolocation.getCurrentPosition(p=>applyLocation({lat:Math.round(p.coords.latitude*100)/100,lon:Math.round(p.coords.longitude*100)/100,label:'My location',tz:deviceZone()}),()=>set('stationStatus','Location permission denied or unavailable. Use a grid or enter coordinates.'),{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
+ });
+}
+async function get(url,kind='json',timeout=15000){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout);
  try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw Error(r.status);return kind==='text'?await r.text():await r.json()}catch(e){console.warn(url,e);return null}finally{clearTimeout(timer)}
 }
 function rows(data){if(!Array.isArray(data)||!data.length)return [];if(Array.isArray(data[0])){const keys=data[0];return data.slice(1).map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])))}return data}
@@ -187,7 +321,8 @@ function parseDaily(wwv,daily){
 }
 function distance(lat,lon){const r=Math.PI/180,dlat=(lat-HOME.lat)*r,dlon=(lon-HOME.lon)*r;const a=Math.sin(dlat/2)**2+Math.cos(lat*r)*Math.cos(HOME.lat*r)*Math.sin(dlon/2)**2;return 6371*2*Math.asin(Math.sqrt(Math.min(1,a)))}
 const MUF_URL='https://prop.kc2g.com/api/stations.json';
-const MUF_RELAY='https://raw.githubusercontent.com/kj5atopota-dotcom/KJ5ATO/HEAD/muf-data.json';
+const MUF_RELAY='https://raw.githubusercontent.com/kj5atopota-dotcom/KJ5ATO/main/muf-data.json';
+const MUF_SAME_ORIGIN='./muf-data.json';
 const MUF_MAX_AGE=60*60000, MUF_STALE_LIMIT=6*3600000;
 const MUF_CACHE_KEY='nsar-muf3000-station-v2';
 function validMuf(r,maxAge,now=Date.now()){
@@ -208,17 +343,23 @@ function getMuf(data,now=Date.now()){
  return {current:fresh.find(trustedMuf)||null,provisional:fresh.find(r=>!trustedMuf(r))||null,stale:stations.sort((a,b)=>b.t-a.t||a.km-b.km)[0]||null};
 }
 function readMufCache(){
- try{const r=JSON.parse(localStorage.getItem(MUF_CACHE_KEY)||'null');return validMuf(r,MUF_STALE_LIMIT)?r:null}catch{return null}
+ try{const r=JSON.parse(localStorage.getItem(MUF_CACHE_KEY+(HOME.isDefault?'':':'+locationKey()))||'null');return validMuf(r,MUF_STALE_LIMIT)?r:null}catch{return null}
 }
 function writeMufCache(r){
- try{localStorage.setItem(MUF_CACHE_KEY,JSON.stringify(r))}catch{/* Storage may be unavailable. */}
+ try{localStorage.setItem(MUF_CACHE_KEY+(HOME.isDefault?'':':'+locationKey()),JSON.stringify(r))}catch{/* Storage may be unavailable. */}
 }
 let mufRelayMissing=false;
 async function loadMuf(){
- const [filtered,relay]=await Promise.all([get(MUF_URL+'?maxage=3600'),get(MUF_RELAY)]);
- mufRelayMissing=!Array.isArray(relay?.stations);
- const results=[{...getMuf(filtered),provider:'KC2G direct'},{...getMuf(relay?.stations),provider:'KC2G via GitHub relay'}];
- if(!results.some(r=>r.current||r.provisional)){const unfiltered=await get(MUF_URL);results.push({...getMuf(unfiltered),provider:'KC2G direct (unfiltered)'});}
+ const revision=locationRevision,nonce='?v='+Math.floor(Date.now()/60000);
+ const [pages,relay]=await Promise.all([get(MUF_SAME_ORIGIN+nonce,'json',6000),get(MUF_RELAY+nonce,'json',6000)]);
+ if(revision!==locationRevision)return null;
+ mufRelayMissing=![pages,relay].some(x=>Array.isArray(x?.stations));
+ const results=[{...getMuf(pages?.stations),provider:'KC2G via GitHub Pages'},{...getMuf(relay?.stations),provider:'KC2G via GitHub relay'}];
+ if(!results.some(r=>r.current||r.provisional)){
+  const filtered=await get(MUF_URL+'?maxage=3600','json',5000);
+  if(revision!==locationRevision)return null;
+  results.push({...getMuf(filtered),provider:'KC2G direct'});
+ }
  const choose=key=>results.filter(r=>r[key]).map(r=>({...r[key],provider:r.provider})).sort((a,b)=>a.km-b.km||b.t-a.t)[0];
  const current=choose('current'),cached=readMufCache();
  if(current){writeMufCache(current);return {...current,kind:'live'}}
@@ -231,13 +372,13 @@ async function loadMuf(){
 }
 function usableMufValue(mu){return mu&&['live','cached'].includes(mu.kind)&&trustedMuf(mu)&&validMuf(mu,MUF_MAX_AGE)?mu.muf:null}
 function showMuf(mu){
- if(!mu){set('muf','Unavailable');$('muf').className='mufvalue unknown';set('mufdetail',mufRelayMissing?'GitHub relay not available. Install and run .github/workflows/muf-refresh.yml to generate muf-data.json.':'No recent usable ionosonde value within 3,000 km of Russellville.');return}
+ if(!mu){set('muf','Unavailable');$('muf').className='mufvalue unknown';set('mufdetail',mufRelayMissing?'GitHub relay not available. Install and run .github/workflows/muf-refresh.yml to generate muf-data.json.':'No recent usable ionosonde value within 3,000 km of your selected station.');return}
  const age=Math.max(0,Math.round((Date.now()-mu.t)/60000));
  const quality=mu.kind==='stale'?'STALE — not used for DX outlook':mu.kind==='provisional'?'PROVISIONAL — low or unknown confidence; excluded from DX outlook':mu.kind==='cached'?'Cached recent reading':'Nearest reporting ionosonde';
  const confidence=Number.isFinite(mu.confidence)&&mu.confidence>=0?mu.confidence+'% autoscaling confidence':'Unknown autoscaling confidence';
  set('muf',fmt(mu.muf,1,' MHz'));
  $('muf').className='mufvalue '+(mu.kind==='provisional'||mu.kind==='stale'?'fair':'');
- set('mufdetail',quality+' · '+confidence+' · '+(mu.provider||'KC2G')+' · '+mu.name+(mu.code?' ('+mu.code+')':'')+' · '+Math.round(mu.km)+' km from Russellville · '+local(mu.t)+' ('+age+' min ago)');
+ set('mufdetail',quality+' · '+confidence+' · '+(mu.provider||'KC2G')+' · '+mu.name+(mu.code?' ('+mu.code+')':'')+' · '+Math.round(mu.km)+' km from selected station · '+local(mu.t)+' ('+age+' min ago)');
 }
 const BANDS=[['160m','1.8',1.9],['80m','3.5',3.8],['60m','5.3',5.4],['40m','7',7.2],['30m','10.1',10.12],['20m','14',14.2],['17m','18',18.1],['15m','21',21.3],['12m','24.9',24.94],['10m','28',28.4]];
 // Heuristic only: these weights are not NOAA or VOACAP prediction thresholds.
@@ -314,7 +455,7 @@ function buildBands(kp,a,sfi,muf,assessment=null){
  set('localtime',local(Date.now())+' · '+(night?'Night':'Day')+' (approx.)');
 }
 // RF noise and absorption are separate from space-weather propagation scoring.
-const STORM_URL='https://api.weather.gov/alerts/active?area=AR,OK,MO,TN,MS,LA,TX';
+function stormURL(){return HOME.isDefault?'https://api.weather.gov/alerts/active?area=AR,OK,MO,TN,MS,LA,TX':'https://api.weather.gov/alerts/active?point='+HOME.lat.toFixed(2)+','+HOME.lon.toFixed(2)}
 const DRAP_URL=NOAA+'text/drap_global_frequencies.txt';
 const NOISE_KEY='nsar-receiver-noise-v1';
 const LEVELS=['S0','S1','S2','S3','S4','S5','S6','S7','S8','S9','S9+10','S9+20','S9+30','S9+40','S9+50','S9+60'];
@@ -351,15 +492,15 @@ function renderNoiseWeather(storm,drap){
  weatherNoise=storm;
  set('stormNoise',storm===null?'Unavailable':storm.count?storm.count+' storm alert'+(storm.count===1?'':'s'):'None reported');
  $('stormNoise').className=storm===null?'unknown':storm.count?'fair':'good';
- set('stormNoiseDetail',storm===null?'NWS regional alert feed unavailable/stale.':(storm.count?storm.names.join(', ')+'. ':'No active severe thunderstorm/tornado alerts found. ')+'AR, OK, MO, TN, MS, LA, TX · '+local(storm.t)+'. Lightning may occur without alerts.');
+ set('stormNoiseDetail',storm===null?'NWS alerts unavailable, stale or outside supported US coverage.':(storm.count?storm.names.join(', ')+'. ':'No active severe thunderstorm/tornado alerts found. ')+(HOME.isDefault?'AR, OK, MO, TN, MS, LA, TX':'Selected station point (US coverage)')+' · '+local(storm.t)+'. Lightning may occur without alerts.');
  set('hfAbsorption',drap===null?'Unavailable':drap.haf<1.8?'Below 1.8 MHz':drap.haf.toFixed(1)+' MHz');
  $('hfAbsorption').className=drap===null?'unknown':drap.haf>=7?'poor':drap.haf>=1.8?'fair':'good';
- set('absorptionDetail',drap===null?'NOAA model unavailable/stale.':'Highest frequency affected by 1 dB modeled absorption near Russellville · '+local(drap.t)+'. Not a noise measurement.');
+ set('absorptionDetail',drap===null?'NOAA model unavailable/stale.':'Highest frequency affected by 1 dB modeled absorption near your station · '+local(drap.t)+'. Not a noise measurement.');
 }
 function readNoise(){
- try{const x=JSON.parse(localStorage.getItem(NOISE_KEY)||'{}');return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch{return {}}
+ try{const x=JSON.parse(localStorage.getItem(NOISE_KEY+(HOME.isDefault?'':':'+locationKey()))||'{}');return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch{return {}}
 }
-function persistNoise(x){try{localStorage.setItem(NOISE_KEY,JSON.stringify(x));return true}catch{return false}}
+function persistNoise(x){try{localStorage.setItem(NOISE_KEY+(HOME.isDefault?'':':'+locationKey()),JSON.stringify(x));return true}catch{return false}}
 function analyzeNoise({level,nb,baseline,pattern,spread},storm=null){
  const n=LEVELS.indexOf(level),b=LEVELS.indexOf(baseline),k=LEVELS.indexOf(nb);
  if(n<0)return 'Select the measured NB-off noise floor first.';
@@ -376,7 +517,7 @@ function analyzeNoise({level,nb,baseline,pattern,spread},storm=null){
  lines.push('This is a diagnostic suggestion, not an identified source or calibrated noise power.');
  return lines.join(' ');
 }
-let noiseRecords=readNoise();
+let noiseRecords={};
 function renderNoiseBands(){
  $('noiseBands').replaceChildren(...BANDS.map((b,i)=>{
   const tr=document.createElement('tr'),r=noiseRecords[b[0]],valid=r&&LEVELS.includes(r.level)&&Number.isFinite(r.t),sus=i<=2?'Higher':i<=4?'Moderate–higher':'Generally lower';
@@ -384,6 +525,7 @@ function renderNoiseBands(){
  }));
 }
 function initNoise(){
+ noiseRecords=readNoise();
  const options=(id,values,empty)=>{const el=$(id);if(empty){const o=document.createElement('option');o.value='';o.textContent=empty;el.append(o)}values.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;el.append(o)})};
  options('noiseBand',BANDS.map(b=>b[0]));$('noiseBand').value='40m';
  options('noiseLevel',LEVELS,'Select reading');options('noiseNB',LEVELS,'Not tested');options('noiseBaseline',LEVELS,'Unknown');
@@ -406,6 +548,54 @@ function chart(id,points,min,max,color){
  const stride=Math.max(1,Math.ceil(p.length/500));let last=null,d='';
  p.filter((_,i)=>i%stride===0||i===p.length-1).forEach(q=>{const gap=last&&q.t-last.t>(id==='kpchart'?4*3600000:15*60000);d+=(last&&!gap?' L':' M')+x(q.t).toFixed(1)+' '+y(q.v).toFixed(1);last=q});add('path',{d,stroke:color});
  add('circle',{cx:x(p.at(-1).t),cy:y(p.at(-1).v),r:3,fill:color});
+}
+function lengthText(ft){return Number.isFinite(ft)?ft.toFixed(2)+' ft · '+(ft*.3048).toFixed(2)+' m':'—'}
+function antennaDimensions(freq){
+ if(!Number.isFinite(freq)||freq<.1||freq>1300)return null;
+ return {wave:299.792458/freq/.3048,dipole:468/freq,leg:234/freq,efhw:468/freq,vertical:234/freq,radial:234/freq,loop:1005/freq};
+}
+function coaxDimensions(freq,vf,length,loss,power){
+ const dims=antennaDimensions(freq);
+ if(!dims||!Number.isFinite(vf)||vf<=0||vf>100)return null;
+ const wave=dims.wave*vf/100;
+ const attenuation=Number.isFinite(length)&&length>=0&&Number.isFinite(loss)&&loss>=0?length*loss/100:null;
+ return {quarter:wave/4,half:wave/2,attenuation,output:attenuation!==null&&Number.isFinite(power)&&power>=0?power*10**(-attenuation/10):null};
+}
+function swrPower(swr,power){
+ if(!Number.isFinite(swr)||swr<1||!Number.isFinite(power)||power<0)return null;
+ const gamma=(swr-1)/(swr+1),fraction=gamma*gamma;
+ return {percent:fraction*100,reflected:power*fraction,net:power*(1-fraction)};
+}
+function gridBearing(from,to){
+ const rad=Math.PI/180,a=from.lat*rad,b=to.lat*rad,dlat=b-a,dlon=(to.lon-from.lon)*rad;
+ const h=Math.sin(dlat/2)**2+Math.cos(a)*Math.cos(b)*Math.sin(dlon/2)**2;
+ const distance=6371*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
+ const y=Math.sin(dlon)*Math.cos(b),x=Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(dlon);
+ return {distance,bearing:Math.hypot(x,y)<1e-10?null:((Math.atan2(y,x)/rad)%360+360)%360};
+}
+function metricValues(id,items){
+ $(id).replaceChildren(...items.map(([label,value])=>{
+  const box=document.createElement('div');box.className='metric';
+  const small=document.createElement('small');small.textContent=label;
+  const strong=document.createElement('strong');strong.textContent=value;
+  box.append(small,strong);return box;
+ }));
+}
+function renderCalculators(){
+ const f=num($('calcFreq').value),d=antennaDimensions(f),power=num($('calcPower').value);
+ metricValues('antennaResults',[['Free-space wavelength',d?lengthText(d.wave):'—'],['Half-wave dipole total',d?lengthText(d.dipole):'—'],['Dipole / inverted-V each leg',d?lengthText(d.leg):'—'],['EFHW wire (starting length)',d?lengthText(d.efhw):'—'],['Quarter-wave vertical / elevated radial',d?lengthText(d.vertical):'—'],['Full-wave loop perimeter',d?lengthText(d.loop):'—']]);
+ const c=coaxDimensions(f,num($('calcVF').value),num($('calcCoaxLength').value),num($('calcCoaxLoss').value),power);
+ metricValues('coaxResults',[['Quarter-wave coax',c?lengthText(c.quarter):'—'],['Half-wave coax',c?lengthText(c.half):'—'],['Matched cable loss',c&&c.attenuation!==null?c.attenuation.toFixed(2)+' dB':'—'],['Power after matched cable',c&&c.output!==null?c.output.toFixed(2)+' W':'—']]);
+ const sw=swrPower(num($('calcSWR').value),power);
+ metricValues('swrResults',[['Reflected fraction',sw?sw.percent.toFixed(2)+'%':'—'],['Reflected power',sw?sw.reflected.toFixed(2)+' W':'—'],['Net power at measurement point',sw?sw.net.toFixed(2)+' W':'—']]);
+ const t=gridToCoords($('targetGrid').value),g=t?gridBearing(HOME,t):null;
+ metricValues('bearingResults',[['Distance',g?Math.round(g.distance).toLocaleString()+' km · '+Math.round(g.distance*.621371).toLocaleString()+' mi':'—'],['Initial true bearing',g&&g.bearing!==null?g.bearing.toFixed(1)+'°':'—']]);
+}
+function initCalculators(){
+ $('calcBand').addEventListener('change',()=>{if($('calcBand').value)$('calcFreq').value=$('calcBand').value;renderCalculators()});
+ $('calcFreq').addEventListener('input',()=>{$('calcBand').value='';renderCalculators()});
+ ['calcVF','calcCoaxLength','calcCoaxLoss','calcSWR','calcPower','targetGrid'].forEach(id=>$(id).addEventListener('input',renderCalculators));
+ renderCalculators();
 }
 // Display UTC from the device clock; update independently of weather requests.
 function updateZulu(now=new Date()){
@@ -440,11 +630,12 @@ function refreshSun(){
 }
 let running=false;
 async function loadData(){
- if(running)return;running=true;$('refresh').disabled=true;set('status','Fetching space-weather and ionosonde data…');
+ if(running)return;running=true;const revision=locationRevision;$('refresh').disabled=true;set('status','Fetching space-weather and ionosonde data…');
  try {
  const [k,k3,w,b,wwv,daily,m,stormText,drapText]=await Promise.all([
- get(NOAA+'json/planetary_k_index_1m.json'),get(NOAA+'products/noaa-planetary-k-index.json'),get(NOAA+'json/rtsw/rtsw_wind_1m.json'),get(NOAA+'json/rtsw/rtsw_mag_1m.json'),get(NOAA+'text/wwv.txt','text'),get(NOAA+'text/daily-solar-indices.txt','text'),loadMuf(),get(STORM_URL),get(DRAP_URL,'text')
+ get(NOAA+'json/planetary_k_index_1m.json'),get(NOAA+'products/noaa-planetary-k-index.json'),get(NOAA+'json/rtsw/rtsw_wind_1m.json'),get(NOAA+'json/rtsw/rtsw_mag_1m.json'),get(NOAA+'text/wwv.txt','text'),get(NOAA+'text/daily-solar-indices.txt','text'),loadMuf(),get(stormURL()),get(DRAP_URL,'text')
  ]);
+ if(revision!==locationRevision)return;
  const kpData=chooseKp(k,k3,wwv),ks=kpData.history,ws=series(w,['proton_speed'],{active:true,min:100,max:3000}),bs=series(b,['bz_gsm'],{active:true,min:-100,max:100});
  const kp=kpData.pick,wind=recent(ws,45*60000),bz=recent(bs,45*60000),q=parseDaily(wwv,daily),mu=m;
  set('kp',fmt(kp?.v??null,1));set('kptime',kp?local(kp.t)+' · '+kpData.src:'Unavailable');set('solarWind',fmt(wind?.v??null,0,' km/s'));set('windtime',local(wind?.t));set('bz',fmt(bz?.v??null,1,' nT'));set('bztime',local(bz?.t));set('sfi',fmt(q.sfi));set('sfitime',q.sfi===null?'Unavailable':q.sfiDate);set('a',fmt(q.a));set('atime',q.a===null?'Unavailable':q.aDate);set('ssn',fmt(q.ssn));set('ssntime',q.ssn===null?'Unavailable':q.ssnDate);
@@ -458,9 +649,9 @@ async function loadData(){
  chart('kpchart',ks,0,9,'#65e9ae');const bs24=bs.filter(x=>x.t>=Date.now()-86400000);const lim=Math.max(10,...bs24.map(x=>Math.ceil(Math.abs(x.v)/5)*5));chart('bzchart',bs,-lim,lim,'#60c8ff');
  const missing=[!kp&&'Kp',!wind&&'wind',!bz&&'Bz',q.sfi===null&&'SFI',q.a===null&&'A-index',q.ssn===null&&'sunspots',(usableMuf===null)&&'MUF (missing, stale, or provisional)'].filter(Boolean);
  set('status',missing.length?'Unavailable or stale: '+missing.join(', '):mu?.kind==='cached'?'NOAA updated; MUF uses cached recent measurement.':'All feeds updated.');set('updated','Checked: '+local(Date.now()));
- }catch(e){console.error(e);set('status','Unexpected error: '+e.message)}finally{running=false;$('refresh').disabled=false}
+ }catch(e){console.error(e);set('status','Unexpected error: '+e.message)}finally{running=false;$('refresh').disabled=false;if(revision!==locationRevision)loadData()}
 }
-initNoise();$('refresh').addEventListener('click',()=>{loadData();refreshSun()});buildBands(null,null,null,null);updateZulu();setInterval(updateZulu,1000);refreshSun();setInterval(refreshSun,300000);loadData();setInterval(loadData,300000);
+initLocation();initNoise();initCalculators();$('refresh').addEventListener('click',()=>{loadData();refreshSun()});buildBands(null,null,null,null);updateZulu();setInterval(updateZulu,1000);refreshSun();setInterval(refreshSun,300000);loadData();setInterval(loadData,300000);
 </script>
 </body>
 </html>
