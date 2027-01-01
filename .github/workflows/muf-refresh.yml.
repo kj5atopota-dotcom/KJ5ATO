@@ -1,0 +1,92 @@
+name: Refresh regional MUF
+'on':
+  workflow_dispatch:
+  schedule:
+    - cron: '7,27,47 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: regional-muf-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch recent KC2G ionosonde readings
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import math
+          import pathlib
+          import urllib.request
+
+          HOME = (35.28, -93.13)
+          NOW = dt.datetime.now(dt.timezone.utc)
+          URL = 'https://prop.kc2g.com/api/stations.json'
+
+          def distance(lat, lon):
+              a, b = map(math.radians, (lat, HOME[0]))
+              dl = math.radians(lon - HOME[1])
+              q = math.sin((a-b)/2)**2 + math.cos(a)*math.cos(b)*math.sin(dl/2)**2
+              return 6371*2*math.asin(math.sqrt(min(1, max(0, q))))
+
+          def regional(url):
+              req = urllib.request.Request(url, headers={'User-Agent': 'KJ5ATO-public-HF-dashboard/1.0'})
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  data = json.load(response)
+              if not isinstance(data, list):
+                  raise ValueError('Expected list of stations')
+              valid = []
+              for entry in data:
+                  try:
+                      station = entry['station']
+                      lat, lon = float(station['latitude']), float(station['longitude'])
+                      val = float(entry['mufd'])
+                      confidence = entry.get('cs')
+                      confidence = float(confidence) if confidence is not None else None
+                      stamp = dt.datetime.fromisoformat(entry['time'].replace('Z','+00:00'))
+                      if stamp.tzinfo is None:
+                          stamp = stamp.replace(tzinfo=dt.timezone.utc)
+                      age = (NOW-stamp).total_seconds()
+                      if not (-90 <= lat <= 90 and -180 <= lon <= 360 and 2 <= val <= 60 and
+                              -60 <= age <= 3600 and distance(lat,lon) <= 3000 and
+                              (confidence is None or confidence == -1 or 0 < confidence <= 100)):
+                          continue
+                      valid.append({'station': {'code': str(station.get('code','')),
+                          'name': str(station.get('name','Ionosonde')), 'latitude':lat, 'longitude':lon},
+                          'time':stamp.isoformat(), 'mufd':val, 'cs':confidence})
+                  except (ValueError, TypeError, KeyError, AttributeError):
+                      continue
+              return valid
+
+          readings = []
+          for endpoint in (URL+'?maxage=3600', URL):
+              try:
+                  readings = regional(endpoint)
+                  if readings:
+                      break
+              except Exception as e:
+                  print('Feed unavailable:', e)
+          if not readings:
+              # Do not write fabricated values or restamp older measurements.
+              print('No fresh regional observations; preserving previous file for age-checked display.')
+              raise SystemExit(0)
+          output = {'source':'KC2G / GIRO / INGV', 'stations':readings}
+          pathlib.Path('muf-data.json').write_text(json.dumps(output, indent=2)+'\n')
+          print(f'Saved {len(readings)} recent regional observations.')
+          PY
+      - name: Publish the age-checked data file
+        shell: bash
+        run: |
+          if [ ! -f muf-data.json ]; then exit 0; fi
+          git add muf-data.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh regional ionosonde data"
+          git pull --rebase
+          git push
