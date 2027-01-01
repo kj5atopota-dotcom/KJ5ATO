@@ -24,6 +24,17 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 .noise-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .noise-table{margin:14px 0}
 @media(max-width:670px){.noise-inputs{grid-template-columns:1fr 1fr}}
+ .utc-clock{margin:18px auto 0;width:fit-content;min-width:224px;max-width:100%;background:#0b2038;border:1px solid #345477;border-radius:14px;padding:12px 22px;box-shadow:inset 0 0 18px #0a182740}
+.utc-clock small{display:block;color:var(--muted);font-size:12px;font-weight:bold;letter-spacing:1.5px}
+#zuluClock{display:block;font:700 clamp(30px,6vw,44px)/1.25 ui-monospace,Consolas,monospace;color:#65e9ae;font-variant-numeric:tabular-nums}
+#zuluDate{display:block;color:var(--muted);font-size:13px}
+.solar-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);align-items:center;gap:20px}
+.solar-image{width:100%;aspect-ratio:1;display:grid;place-items:center;border-radius:12px;background:#050a11;border:1px solid var(--line);overflow:hidden;position:relative}
+.solar-image img{width:100%;height:100%;object-fit:contain;display:block}
+.solar-image img[hidden]{display:none}
+.solar-image .solar-placeholder{padding:20px;color:var(--muted);font-size:14px;text-align:center}
+.solar-image .solar-placeholder[hidden]{display:none}
+@media(max-width:670px){.solar-card{grid-template-columns:1fr;gap:14px}.solar-image{max-width:320px;margin:auto}.solar-card .solar-copy{text-align:left}}
 </style>
 </head>
 <body>
@@ -32,6 +43,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <div class="brand-logo" role="img" aria-label="Natural State Amateur Radio camping and radio logo, KJ5ATO"></div>
 <h1>Natural State Amateur Radio</h1>
 <div class="muted">Live HF dashboard for KJ5ATO · Russellville, Arkansas</div>
+<div class="utc-clock" aria-label="Zulu time in UTC">
+<small>ZULU TIME · UTC</small>
+<time id="zuluClock">--:--:--Z</time>
+<span id="zuluDate">—</span>
+</div>
 <div class="tools"><button id="refresh">Refresh now</button><span id="updated" class="muted">Loading…</span></div>
 <div class="status" id="status" aria-live="polite"></div>
 </header>
@@ -60,6 +76,21 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <a href="https://prop.kc2g.com/" target="_blank" rel="noopener">View live MUF map ↗</a>
 </section>
 </div>
+<section class="card solar-card">
+<div class="solar-copy">
+<h2>Current Sun</h2>
+<p><strong>NASA Solar Dynamics Observatory · AIA 193 Å</strong></p>
+<p class="muted">Latest available extreme-ultraviolet view of the solar corona. Dark regions may be coronal holes; bright regions often indicate active solar plasma.</p>
+<p><small id="solarStatus" role="status">Loading latest solar image…</small></p>
+<p><small>Images are checked every five minutes. Retrieval time is not the observation time.</small></p>
+<p><a href="https://sdo.gsfc.nasa.gov/data/" target="_blank" rel="noopener">NASA SDO solar imagery ↗</a></p>
+<p><small>Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.</small></p>
+</div>
+<div class="solar-image">
+<img id="solarImg" alt="Latest available solar corona image in the AIA 193 angstrom extreme-ultraviolet channel" width="512" height="512" hidden>
+<span id="solarPlaceholder" class="solar-placeholder">Waiting for solar imagery…</span>
+</div>
+</section>
 <section class="card">
 <h2>Band conditions</h2>
 <div class="muted" style="font-size:13px;margin-bottom:10px">Estimated mid-latitude HF favorability · day and night</div>
@@ -364,6 +395,37 @@ function chart(id,points,min,max,color){
  p.filter((_,i)=>i%stride===0||i===p.length-1).forEach(q=>{const gap=last&&q.t-last.t>(id==='kpchart'?4*3600000:15*60000);d+=(last&&!gap?' L':' M')+x(q.t).toFixed(1)+' '+y(q.v).toFixed(1);last=q});add('path',{d,stroke:color});
  add('circle',{cx:x(p.at(-1).t),cy:y(p.at(-1).v),r:3,fill:color});
 }
+// Display UTC from the device clock; update independently of weather requests.
+function updateZulu(now=new Date()){
+ const iso=now.toISOString();
+ set('zuluClock',iso.slice(11,19)+'Z');
+ $('zuluClock').dateTime=iso;
+ set('zuluDate',iso.slice(0,10));
+}
+const SUN_IMAGE='https://sdo.gsfc.nasa.gov/assets/img/latest/latest_512_0193.jpg';
+let solarLast=null,solarLoading=false;
+function refreshSun(){
+ if(solarLoading)return;
+ solarLoading=true;
+ const loader=new Image(),url=SUN_IMAGE+'?refresh='+Date.now();
+ let done=false;
+ function finish(ok){
+  if(done)return;done=true;clearTimeout(timer);solarLoading=false;
+  if(ok){
+   $('solarImg').src=url;$('solarImg').hidden=false;$('solarPlaceholder').hidden=true;
+   solarLast=new Date();
+   set('solarStatus','Last retrieved: '+solarLast.toISOString().slice(0,19).replace('T',' ')+' UTC');
+  }else if(solarLast){
+   set('solarStatus','Refresh failed; displaying prior image retrieved '+solarLast.toISOString().slice(0,19).replace('T',' ')+' UTC.');
+  }else{
+   $('solarPlaceholder').hidden=false;
+   set('solarPlaceholder','Solar image unavailable');
+   set('solarStatus','NASA imagery unavailable; will retry automatically.');
+  }
+ }
+ const timer=setTimeout(()=>finish(false),15000);
+ loader.onload=()=>finish(true);loader.onerror=()=>finish(false);loader.src=url;
+}
 let running=false;
 async function loadData(){
  if(running)return;running=true;$('refresh').disabled=true;set('status','Fetching space-weather and ionosonde data…');
@@ -386,7 +448,7 @@ async function loadData(){
  set('status',missing.length?'Unavailable or stale: '+missing.join(', '):mu?.kind==='cached'?'NOAA updated; MUF uses cached recent measurement.':'All feeds updated.');set('updated','Checked: '+local(Date.now()));
  }catch(e){console.error(e);set('status','Unexpected error: '+e.message)}finally{running=false;$('refresh').disabled=false}
 }
-initNoise();$('refresh').addEventListener('click',loadData);buildBands(null,null,null,null);loadData();setInterval(loadData,300000);
+initNoise();$('refresh').addEventListener('click',()=>{loadData();refreshSun()});buildBands(null,null,null,null);updateZulu();setInterval(updateZulu,1000);refreshSun();setInterval(refreshSun,300000);loadData();setInterval(loadData,300000);
 </script>
 </body>
 </html>
