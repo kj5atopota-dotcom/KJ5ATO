@@ -44,7 +44,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <h2>HF propagation outlook</h2>
 <div id="prop" class="unknown">Waiting for data</div>
 <div class="track"><span id="meter"></span></div>
-<p id="propdetail" class="muted">A qualitative space-weather assessment, not measured signal strength.</p>
+<p id="propdetail" class="muted">A qualitative space-weather assessment, not measured signal strength or local noise.</p>
 <p><small>Local time: <span id="localtime">—</span></small></p>
 <h2 style="margin-top:24px">Regional MUF (3000 km)</h2>
 <div class="mufvalue" id="muf">—</div>
@@ -57,7 +57,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:12px 8px;
 <h2>Band conditions</h2>
 <div class="muted" style="font-size:13px;margin-bottom:10px">Estimated mid-latitude HF favorability · day and night</div>
 <table><thead><tr><th>Band</th><th>Frequency</th><th>Day</th><th>Night</th><th>Now: regional DX*</th></tr></thead><tbody id="bands"></tbody></table>
-<p><small>*The current DX column uses a fresh MUF(3000) reading as a rough frequency ceiling on upper bands; day/night values use solar flux and geomagnetic activity. Local noise, absorption, antenna efficiency and shorter paths can change results. 60m: USB on fixed voice channels and observe ERP limits.</small></p>
+<p><small>*The current DX column uses a fresh MUF(3000) reading as a rough frequency ceiling on upper bands; day/night values use solar flux and geomagnetic activity. Without a fresh MUF, the current column is a time-of-day and space-weather estimate only. Local noise, absorption, antenna efficiency and shorter paths can change results. 60m: USB on fixed voice channels and observe ERP limits.</small></p>
+<a href="https://pskreporter.info/pskmap" target="_blank" rel="noopener">Check actual digital-mode reception on PSKReporter ↗</a>
 </section>
 <div class="columns">
 <section class="card"><h2>Kp history · last 24h</h2><svg id="kpchart" class="chart" viewBox="0 0 400 170" role="img" aria-label="Kp history"></svg></section>
@@ -163,30 +164,75 @@ function showMuf(mu){
  set('mufdetail',quality+' · '+mu.name+(mu.code?' ('+mu.code+')':'')+' · '+Math.round(mu.km)+' km from Russellville · '+local(mu.t)+' ('+age+' min ago)');
 }
 const BANDS=[['160m','1.8',1.9],['80m','3.5',3.8],['60m','5.3',5.4],['40m','7',7.2],['30m','10.1',10.12],['20m','14',14.2],['17m','18',18.1],['15m','21',21.3],['12m','24.9',24.94],['10m','28',28.4]];
-function estimate(i,night,kp,a,sfi){
+// Heuristic only: these weights are not NOAA or VOACAP prediction thresholds.
+function solarNight(now=Date.now()){
+ const d=new Date(now),n=(now-Date.UTC(d.getUTCFullYear(),0,0))/86400000;
+ const B=2*Math.PI*(n-81)/365;
+ const equation=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B);
+ const dec=23.44*Math.sin(2*Math.PI*(284+n)/365)*Math.PI/180,lat=HOME.lat*Math.PI/180;
+ const minutes=d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60;
+ const solarMinutes=((minutes+4*HOME.lon+equation)%1440+1440)%1440;
+ const angle=(solarMinutes/4-180)*Math.PI/180;
+ const elevation=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(angle))*180/Math.PI;
+ return elevation<-.833;
+}
+function spaceAssessment({kp=null,a=null,sfi=null,wind=null,bz=null,kHistory=[],bzHistory=[],muf=null,night=solarNight(),now=Date.now()}={}){
+ const recentK=kHistory.filter(p=>Number.isFinite(p.v)&&p.t>=now-6*3600000&&p.t<=now);
+ const peak=recentK.length?Math.max(...recentK.map(p=>p.v)):null;
+ const recentB=bzHistory.filter(p=>Number.isFinite(p.v)&&p.t>=now-45*60000&&p.t<=now).sort((x,y)=>x.t-y.t);
+ // Require enough independent minute bins and time coverage; a single negative sample is not a sustained interval.
+ const bins=new Map(recentB.map(p=>[Math.floor(p.t/60000),p.v]));
+ const bValues=[...bins.values()];
+ const sustained=bValues.length>=15&&recentB.at(-1).t-recentB[0].t>=20*60000&&
+   bValues.filter(v=>v<=-5).length/bValues.length>=.7;
+ const penalties={kp:kp===null?0:kp>=7?48:kp>=6?38:kp>=5?28:kp>=4?17:kp>=3?8:0,
+  a:a===null?0:a>=30?18:a>=20?14:a>=15?10:a>=10?4:0,
+  wind:wind===null?0:wind>=750?12:wind>=600?8:wind>=500?4:0,
+  bz:sustained?12:bz!==null&&bz<=-5?3:0,
+  recent:peak!==null&&kp!==null&&peak>=4&&peak-kp>=1?Math.min(12,Math.round((peak-kp)*4)):0};
+ const warnings=[];
+ if(a!==null&&a>=15)warnings.push('Elevated daily A-index ('+a+')');
+ if(wind!==null&&wind>=500)warnings.push('Fast solar wind ('+Math.round(wind)+' km/s)');
+ if(sustained)warnings.push('Sustained southward Bz');
+ else if(bz!==null&&bz<=-5)warnings.push('Southward Bz at latest sample');
+ if(penalties.recent)warnings.push('Recent 6h Kp peak '+peak.toFixed(1));
+ if(kp!==null&&kp>=4)warnings.push('Elevated current Kp');
+ const disturbance=penalties.kp+Math.max(penalties.a,penalties.recent)+penalties.wind+penalties.bz;
+ const missing=[a===null?'A-index':null,wind===null?'wind':null,bz===null?'Bz':null].filter(Boolean);
+ if(kp===null||sfi===null)return {grade:'unknown',title:'Insufficient data',meter:0,detail:'Solar flux and recent Kp are required for an assessment.',disturbance,night,muf};
+ let score=84+(sfi>=150?8:sfi>=130?4:sfi<80?-15:sfi<95?-8:0)-disturbance;
+ // Do not award a top rating on incomplete space-weather data.
+ if(missing.length)score=Math.min(score,74);
+ const meter=Math.max(0,Math.min(100,Math.round(score)));
+ const grade=meter>=75?'good':meter>=48?'fair':'poor';
+ const title=grade==='good'?'Favorable':grade==='fair'?'Fair / mixed':'Unfavorable';
+ const detail='Kp '+kp.toFixed(1)+' · SFI '+sfi+'. '+(warnings.length?warnings.join(' · ')+'. ':'')+
+  (missing.length?'Missing '+missing.join(', ')+'. ':'')+
+  (night?'Local night; upper-band openings are less likely. ':'Local day; conditions vary by path. ')+
+  (muf===null?'No fresh regional MUF; band outlook is tentative. ':'Regional MUF '+muf.toFixed(1)+' MHz; see current band estimates. ')+
+  'Local RFI and signal strength are not measured.';
+ return {grade,title,meter,detail,disturbance,night,muf};
+}
+function estimate(i,night,kp,a,sfi,assessment=null){
  if(kp===null||sfi===null)return 'unknown';
- // Deliberately conservative qualitative rules, not a numerical propagation model.
  const dayBase=[0,1,1,2,2,2,1,1,0,0],nightBase=[2,2,2,2,2,1,0,0,0,0];
  let score=(night?nightBase:dayBase)[i];
  if(!night&&i>=6){if(sfi>=125)score++;if(sfi>=155)score++;if(sfi<90)score--}
- if(night&&i>=5&&sfi>=140)score++;
- if(kp>=5)score--;if(kp>=6&&i>=4)score--;if(a!==null&&a>=20&&i>=5)score--;
+ if(night&&i===5&&sfi>=140)score++;
+ if(night&&i>=6&&sfi>=160)score++;
+ const risk=assessment?.disturbance??(kp>=5?28:kp>=4?17:0);
+ // Risk is applied once; stronger disturbance particularly affects higher-frequency paths.
+ if(risk>=18&&i>=3)score--;
+ if(risk>=35&&i>=5)score--;
+ if(risk>=45&&i>=1&&i<3)score--;
  return ['poor','fair','good'][Math.max(0,Math.min(2,score))];
 }
-function buildBands(kp,a,sfi,muf){
- const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:TZ,hour:'numeric',hourCycle:'h23'}).format(new Date()));
- // Compute local sunrise/sunset by approximate solar declination, using city centre.
- const d=new Date(),start=Date.UTC(d.getUTCFullYear(),0,0),n=(d-start)/86400000;
- const dec=23.44*Math.sin(2*Math.PI*(284+n)/365)*Math.PI/180,lat=HOME.lat*Math.PI/180;
- const H=Math.acos(Math.max(-1,Math.min(1,(Math.sin(-.833*Math.PI/180)-Math.sin(lat)*Math.sin(dec))/(Math.cos(lat)*Math.cos(dec)))))*180/Math.PI/15;
- const localMonth=Number(new Intl.DateTimeFormat('en-US',{timeZone:TZ,month:'numeric'}).format(d));
- const zone=new Intl.DateTimeFormat('en-US',{timeZone:TZ,timeZoneName:'short'}).formatToParts(d).find(p=>p.type==='timeZoneName')?.value;
- const noon=12-HOME.lon/15+(zone==='CDT'?-5:-6);
- const night=hour<noon-H||hour>=noon+H;
+function buildBands(kp,a,sfi,muf,assessment=null){
+ const night=assessment?.night??solarNight();
  const label=q=>q==='unknown'?'—':q[0].toUpperCase()+q.slice(1);
  $('bands').replaceChildren(...BANDS.map((b,i)=>{
-  const day=estimate(i,false,kp,a,sfi),nt=estimate(i,true,kp,a,sfi);let now=night?nt:day;
-  if(i>=4&&muf!==null&&now!=='unknown'){if(b[2]>muf)now='poor';else if(b[2]>muf*.85&&now==='good')now='fair'}
+  const day=estimate(i,false,kp,a,sfi,assessment),nt=estimate(i,true,kp,a,sfi,assessment);let now=night?nt:day;
+  if(i>=4&&now!=='unknown'){if(muf!==null){if(b[2]>muf)now='poor';else if(b[2]>muf*.85&&now==='good')now='fair'}else if(now==='good')now='fair'}
   const tr=document.createElement('tr');[b[0],b[1]+' MHz',day,nt,now].forEach((v,j)=>{const td=document.createElement('td');td.textContent=j<2?v:label(v);if(j>=2)td.className='badge '+v+(j===4?' now':'');tr.append(td)});return tr;
  }));
  set('localtime',local(Date.now())+' · '+(night?'Night':'Day')+' (approx.)');
@@ -214,15 +260,11 @@ async function loadData(){
  const kp=kpData.pick,wind=recent(ws,45*60000),bz=recent(bs,45*60000),q=parseDaily(wwv,daily),mu=m;
  set('kp',fmt(kp?.v??null,1));set('kptime',kp?local(kp.t)+' · '+kpData.src:'Unavailable');set('solarWind',fmt(wind?.v??null,0,' km/s'));set('windtime',local(wind?.t));set('bz',fmt(bz?.v??null,1,' nT'));set('bztime',local(bz?.t));set('sfi',fmt(q.sfi));set('sfitime',q.sfi===null?'Unavailable':q.sfiDate);set('a',fmt(q.a));set('atime',q.a===null?'Unavailable':q.aDate);set('ssn',fmt(q.ssn));set('ssntime',q.ssn===null?'Unavailable':q.ssnDate);
  const geom=kp?.v??null;
- let grade='unknown',title='Insufficient data',detail='Solar flux and recent Kp are required for an assessment.',meter=0;
- if(geom!==null&&q.sfi!==null){
-  let score=80-(geom>=5?38:geom>=4?24:geom>=3?10:0)+(q.sfi>=130?12:q.sfi<95?-12:0)-(q.a!==null&&q.a>=20?8:0)-(bz&&bz.v<-5?5:0);
-  meter=Math.max(0,Math.min(100,score));grade=score>=75?'good':score>=48?'fair':'poor';title=grade==='good'?'Favorable':grade==='fair'?'Fair / mixed':'Unfavorable';
-  detail='Kp '+geom.toFixed(1)+' · SFI '+q.sfi+'. '+(bz&&bz.v<-5?'Southward IMF may increase disturbance.':'Upper bands depend on solar ionization and path.');
- }
- set('prop',title);$('prop').className=grade;set('propdetail',detail);$('meter').style.width=meter+'%';
+ const usableMuf=mu&&mu.kind!=='stale'?mu.muf:null;
+ const assessment=spaceAssessment({kp:geom,a:q.a,sfi:q.sfi,wind:wind?.v??null,bz:bz?.v??null,kHistory:ks,bzHistory:bs,muf:usableMuf});
+ set('prop',assessment.title);$('prop').className=assessment.grade;set('propdetail',assessment.detail);$('meter').style.width=assessment.meter+'%';
  showMuf(mu);
- buildBands(geom,q.a,q.sfi,mu&&mu.kind!=='stale'?mu.muf:null);
+ buildBands(geom,q.a,q.sfi,usableMuf,assessment);
  chart('kpchart',ks,0,9,'#65e9ae');const bs24=bs.filter(x=>x.t>=Date.now()-86400000);const lim=Math.max(10,...bs24.map(x=>Math.ceil(Math.abs(x.v)/5)*5));chart('bzchart',bs,-lim,lim,'#60c8ff');
  const missing=[!kp&&'Kp',!wind&&'wind',!bz&&'Bz',q.sfi===null&&'SFI',q.a===null&&'A-index',q.ssn===null&&'sunspots',(!mu||mu.kind==='stale')&&'MUF'].filter(Boolean);
  set('status',missing.length?'Unavailable or stale: '+missing.join(', '):mu?.kind==='cached'?'NOAA updated; MUF uses cached recent measurement.':'All feeds updated.');set('updated','Checked: '+local(Date.now()));
