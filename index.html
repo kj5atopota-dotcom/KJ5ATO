@@ -187,20 +187,20 @@ const MUF_MAX_AGE=60*60000, MUF_STALE_LIMIT=6*3600000;
 const MUF_CACHE_KEY='nsar-muf3000-station-v2';
 function validMuf(r,maxAge,now=Date.now()){
  return !!r&&Number.isFinite(r.muf)&&r.muf>=2&&r.muf<=60&&Number.isFinite(r.km)&&r.km>=0&&r.km<=3000&&
- (r.confidence===null||r.confidence===-1||(Number.isFinite(r.confidence)&&r.confidence>=50&&r.confidence<=100))&&
+ (r.confidence===null||r.confidence===-1||(Number.isFinite(r.confidence)&&r.confidence>0&&r.confidence<=100))&&
  Number.isFinite(r.t)&&r.t<=now+60000&&now-r.t<=maxAge;
 }
+function trustedMuf(r){return !!r&&Number.isFinite(r.confidence)&&r.confidence>=50&&r.confidence<=100}
 function getMuf(data,now=Date.now()){
- if(!Array.isArray(data))return {current:null,stale:null};
+ if(!Array.isArray(data))return {current:null,provisional:null,stale:null};
  const stations=data.filter(r=>r&&typeof r==='object').map(r=>{
   const s=r.station||{},lat=num(s.latitude??s.lat),lon=num(s.longitude??s.lon??s.lng);
   const validCoords=lat!==null&&Math.abs(lat)<=90&&lon!==null&&lon>=-180&&lon<=360;
   const normalizedLon=validCoords?((lon+540)%360)-180:null;
   return {name:String(s.name||s.code||'Ionosonde'),code:String(s.code||''),muf:num(r.mufd),confidence:num(r.cs??r.confidence),t:instant(r.time??r.time_tag??r.timestamp),km:validCoords?distance(lat,normalizedLon):Infinity};
  }).filter(r=>validMuf(r,MUF_STALE_LIMIT,now));
- const current=stations.filter(r=>validMuf(r,MUF_MAX_AGE,now)).sort((a,b)=>a.km-b.km||b.t-a.t)[0]||null;
- const stale=stations.sort((a,b)=>b.t-a.t||a.km-b.km)[0]||null;
- return {current,stale};
+ const fresh=stations.filter(r=>validMuf(r,MUF_MAX_AGE,now)).sort((a,b)=>a.km-b.km||b.t-a.t);
+ return {current:fresh.find(trustedMuf)||null,provisional:fresh.find(r=>!trustedMuf(r))||null,stale:stations.sort((a,b)=>b.t-a.t||a.km-b.km)[0]||null};
 }
 function readMufCache(){
  try{const r=JSON.parse(localStorage.getItem(MUF_CACHE_KEY)||'null');return validMuf(r,MUF_STALE_LIMIT)?r:null}catch{return null}
@@ -208,24 +208,31 @@ function readMufCache(){
 function writeMufCache(r){
  try{localStorage.setItem(MUF_CACHE_KEY,JSON.stringify(r))}catch{/* Storage may be unavailable. */}
 }
+let mufRelayMissing=false;
 async function loadMuf(){
- // Direct KC2G may not send browser CORS headers. The optional scheduled GitHub relay supplies the same public readings.
  const [filtered,relay]=await Promise.all([get(MUF_URL+'?maxage=3600'),get(MUF_RELAY)]);
+ mufRelayMissing=!Array.isArray(relay?.stations);
  const results=[{...getMuf(filtered),provider:'KC2G direct'},{...getMuf(relay?.stations),provider:'KC2G via GitHub relay'}];
- if(!results.some(r=>r.current)){const unfiltered=await get(MUF_URL);results.push({...getMuf(unfiltered),provider:'KC2G direct (unfiltered)'});}
- const current=results.filter(r=>r.current).map(r=>({...r.current,provider:r.provider})).sort((a,b)=>a.km-b.km||b.t-a.t)[0];
- const cached=readMufCache();
+ if(!results.some(r=>r.current||r.provisional)){const unfiltered=await get(MUF_URL);results.push({...getMuf(unfiltered),provider:'KC2G direct (unfiltered)'});}
+ const choose=key=>results.filter(r=>r[key]).map(r=>({...r[key],provider:r.provider})).sort((a,b)=>a.km-b.km||b.t-a.t)[0];
+ const current=choose('current'),cached=readMufCache();
  if(current){writeMufCache(current);return {...current,kind:'live'}}
- if(validMuf(cached,MUF_MAX_AGE))return {...cached,kind:'cached'};
+ if(validMuf(cached,MUF_MAX_AGE)&&trustedMuf(cached))return {...cached,kind:'cached'};
+ const provisional=choose('provisional');
+ if(provisional){writeMufCache(provisional);return {...provisional,kind:'provisional'}}
+ if(validMuf(cached,MUF_MAX_AGE))return {...cached,kind:'provisional'};
  const last=[...results.filter(r=>r.stale).map(r=>({...r.stale,provider:r.provider})),cached].filter(r=>validMuf(r,MUF_STALE_LIMIT)).sort((a,b)=>b.t-a.t||a.km-b.km)[0];
  return last?{...last,kind:'stale'}:null;
 }
+function usableMufValue(mu){return mu&&['live','cached'].includes(mu.kind)&&trustedMuf(mu)&&validMuf(mu,MUF_MAX_AGE)?mu.muf:null}
 function showMuf(mu){
- if(!mu){set('muf','Unavailable');set('mufdetail','No fresh ionosonde reading within 3,000 km of Russellville. Direct feed or scheduled relay may be unavailable.');return}
+ if(!mu){set('muf','Unavailable');$('muf').className='mufvalue unknown';set('mufdetail',mufRelayMissing?'GitHub relay not available. Install and run .github/workflows/muf-refresh.yml to generate muf-data.json.':'No recent usable ionosonde value within 3,000 km of Russellville.');return}
  const age=Math.max(0,Math.round((Date.now()-mu.t)/60000));
- const quality=mu.kind==='stale'?'STALE — not used for DX outlook':mu.kind==='cached'?'Cached recent reading':'Nearest reporting ionosonde';
+ const quality=mu.kind==='stale'?'STALE — not used for DX outlook':mu.kind==='provisional'?'PROVISIONAL — low or unknown confidence; excluded from DX outlook':mu.kind==='cached'?'Cached recent reading':'Nearest reporting ionosonde';
+ const confidence=Number.isFinite(mu.confidence)&&mu.confidence>=0?mu.confidence+'% autoscaling confidence':'Unknown autoscaling confidence';
  set('muf',fmt(mu.muf,1,' MHz'));
- set('mufdetail',quality+' · '+(mu.provider||'KC2G')+' · '+mu.name+(mu.code?' ('+mu.code+')':'')+' · '+Math.round(mu.km)+' km from Russellville · '+local(mu.t)+' ('+age+' min ago)');
+ $('muf').className='mufvalue '+(mu.kind==='provisional'||mu.kind==='stale'?'fair':'');
+ set('mufdetail',quality+' · '+confidence+' · '+(mu.provider||'KC2G')+' · '+mu.name+(mu.code?' ('+mu.code+')':'')+' · '+Math.round(mu.km)+' km from Russellville · '+local(mu.t)+' ('+age+' min ago)');
 }
 const BANDS=[['160m','1.8',1.9],['80m','3.5',3.8],['60m','5.3',5.4],['40m','7',7.2],['30m','10.1',10.12],['20m','14',14.2],['17m','18',18.1],['15m','21',21.3],['12m','24.9',24.94],['10m','28',28.4]];
 // Heuristic only: these weights are not NOAA or VOACAP prediction thresholds.
@@ -437,14 +444,14 @@ async function loadData(){
  const kp=kpData.pick,wind=recent(ws,45*60000),bz=recent(bs,45*60000),q=parseDaily(wwv,daily),mu=m;
  set('kp',fmt(kp?.v??null,1));set('kptime',kp?local(kp.t)+' · '+kpData.src:'Unavailable');set('solarWind',fmt(wind?.v??null,0,' km/s'));set('windtime',local(wind?.t));set('bz',fmt(bz?.v??null,1,' nT'));set('bztime',local(bz?.t));set('sfi',fmt(q.sfi));set('sfitime',q.sfi===null?'Unavailable':q.sfiDate);set('a',fmt(q.a));set('atime',q.a===null?'Unavailable':q.aDate);set('ssn',fmt(q.ssn));set('ssntime',q.ssn===null?'Unavailable':q.ssnDate);
  const geom=kp?.v??null;
- const usableMuf=mu&&mu.kind!=='stale'?mu.muf:null;
+ const usableMuf=usableMufValue(mu);
  const assessment=spaceAssessment({kp:geom,a:q.a,sfi:q.sfi,wind:wind?.v??null,bz:bz?.v??null,kHistory:ks,bzHistory:bs,muf:usableMuf});
  set('prop',assessment.title);$('prop').className=assessment.grade;set('propdetail',assessment.detail);$('meter').style.width=assessment.meter+'%';
  showMuf(mu);
  renderNoiseWeather(parseStormAlerts(stormText),parseDrap(drapText));
  buildBands(geom,q.a,q.sfi,usableMuf,assessment);
  chart('kpchart',ks,0,9,'#65e9ae');const bs24=bs.filter(x=>x.t>=Date.now()-86400000);const lim=Math.max(10,...bs24.map(x=>Math.ceil(Math.abs(x.v)/5)*5));chart('bzchart',bs,-lim,lim,'#60c8ff');
- const missing=[!kp&&'Kp',!wind&&'wind',!bz&&'Bz',q.sfi===null&&'SFI',q.a===null&&'A-index',q.ssn===null&&'sunspots',(!mu||mu.kind==='stale')&&'MUF'].filter(Boolean);
+ const missing=[!kp&&'Kp',!wind&&'wind',!bz&&'Bz',q.sfi===null&&'SFI',q.a===null&&'A-index',q.ssn===null&&'sunspots',(usableMuf===null)&&'MUF (missing, stale, or provisional)'].filter(Boolean);
  set('status',missing.length?'Unavailable or stale: '+missing.join(', '):mu?.kind==='cached'?'NOAA updated; MUF uses cached recent measurement.':'All feeds updated.');set('updated','Checked: '+local(Date.now()));
  }catch(e){console.error(e);set('status','Unexpected error: '+e.message)}finally{running=false;$('refresh').disabled=false}
 }
