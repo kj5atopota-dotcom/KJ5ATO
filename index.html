@@ -48,6 +48,171 @@ details.station-settings{border:1px solid var(--line);border-radius:10px;padding
 details.station-settings summary{cursor:pointer;font-weight:bold;color:var(--muted)}
 @media(max-width:670px){.station-fields,.calc-fields,.calc-results{grid-template-columns:repeat(2,minmax(0,1fr))}.calc-results .metric strong{font-size:18px}}
 @media(max-width:390px){.station-fields,.calc-fields{grid-template-columns:1fr}}
+/* NSAR field-station theme: the original dashboard behavior is unchanged. */
+:root {
+  color-scheme: dark;
+  --bg:#0d1513;
+  --card:#18221e;
+  --line:#34463b;
+  --muted:#b3c4b8;
+  --good:#81dfad;
+  --fair:#f4c76e;
+  --poor:#f38b82;
+  --gold:#e9bd69;
+  --ink:#f6f4e8;
+  --panel:#101a17;
+}
+body {
+  color:var(--ink);
+  font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background-color:var(--bg);
+  background-image:
+    radial-gradient(ellipse at 16% 0%,rgba(149,116,48,.20) 0%,transparent 46%),
+    radial-gradient(ellipse at 93% 7%,rgba(31,111,95,.27) 0%,transparent 43%),
+    radial-gradient(ellipse at 40% 85%,rgba(111,87,44,.13),transparent 48%),
+    linear-gradient(rgba(168,203,179,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(168,203,179,.035) 1px,transparent 1px);
+  background-size:auto,auto,auto,36px 36px,36px 36px;
+  background-attachment:fixed;
+}
+.container {max-width:1240px;padding:24px 22px 32px}
+.card {
+  position:relative;
+  background:linear-gradient(145deg,rgba(27,41,34,.98),rgba(15,25,22,.99));
+  border:1px solid var(--line);
+  border-radius:18px;
+  padding:23px;
+  margin-bottom:18px;
+  box-shadow:0 12px 28px rgba(0,0,0,.19),inset 0 1px rgba(255,255,255,.025);
+}
+.columns {gap:18px;align-items:stretch}
+h1,h2,h3 {letter-spacing:-.025em;line-height:1.18}
+h1 {font-size:clamp(29px,3vw,43px);font-weight:800;color:#fff9e8}
+.card h2 {font-size:20px;padding-left:12px;border-left:3px solid var(--gold);margin-bottom:17px;color:#f5f1e5;line-height:1.3}
+#radioTools .calc-sub {font-size:17px;color:var(--gold);margin:23px 0 12px}
+p {line-height:1.55}
+small,.muted {color:var(--muted)}
+a,.footer a {color:#afdac9;text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover {color:#ffe1a1}
+header.card {
+  display:grid;
+  grid-template-columns:minmax(124px,164px) minmax(0,1fr) minmax(220px,245px);
+  grid-template-areas:"logo title clock" "logo tagline clock" "logo controls clock" "status status status";
+  gap:6px 24px;
+  align-items:center;
+  text-align:left;
+  padding:27px 28px 14px;
+  background:
+    radial-gradient(ellipse at 7% 25%,rgba(187,142,53,.29),transparent 43%),
+    radial-gradient(ellipse at 100% 20%,rgba(41,113,88,.29),transparent 65%),
+    linear-gradient(115deg,#1e2c20,#13201c 55%,#152923);
+  border-color:#65704a;
+  border-top:3px solid var(--gold);
+  box-shadow:0 18px 44px #0005,inset 0 1px #ffde9814;
+}
+header .brand-logo {
+  grid-area:logo;
+  width:100%;max-width:164px;margin:0;
+  border-radius:13px;box-shadow:0 7px 26px #0007;
+}
+header h1 {grid-area:title;margin:0;align-self:end;max-width:620px}
+header>.muted {grid-area:tagline;color:#c4d1bd;font-size:15px;align-self:start}
+header .tools {grid-area:controls;justify-content:flex-start;margin:6px 0 0;gap:10px}
+header .status {
+  grid-area:status;margin:8px 0 0;padding:10px 2px 2px;
+  border-top:1px solid #a9b78d29;
+  font-size:12px;color:#bfd0bd;min-height:26px;
+}
+header .utc-clock {
+  grid-area:clock;margin:0;justify-self:end;min-width:220px;width:100%;
+  text-align:center;border:1px solid #50755d;background:linear-gradient(160deg,#0b1915,#101f18);
+  box-shadow:inset 0 0 22px rgba(0,0,0,.25),0 5px 16px #0003;
+  padding:15px 14px;
+}
+.utc-clock small {font-size:11px;color:#bbd3be;letter-spacing:1.7px}
+#zuluClock {color:#b9edb6;font-size:clamp(29px,3vw,39px);text-shadow:0 0 14px #96df8d30}
+#zuluDate {color:#9bac9c}
+button {
+  background:linear-gradient(160deg,#f4cc7f,#dca44e);
+  color:#1a211b;font-weight:750;
+  border:1px solid #f2cf89;border-radius:9px;
+  padding:10px 15px;box-shadow:0 3px 8px #0003;
+  transition:filter .15s,transform .15s;
+}
+button:hover:not(:disabled){filter:brightness(1.10);transform:translateY(-1px)}
+button:active:not(:disabled){transform:translateY(0)}
+button.secondary-button,#clearNoise {background:#263a30;color:#e0f0e0;border:1px solid #52735e}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #ffcf76;outline-offset:3px}
+.metrics,.calc-results {gap:11px}
+.metric {
+  background:linear-gradient(160deg,#24372d,#15231e);
+  border:1px solid #3c5143;border-radius:12px;
+  padding:13px 14px;box-shadow:inset 0 1px #ffffff09;
+}
+.metric small:first-child {font-size:11px;letter-spacing:.02em;font-weight:650;color:#bccdbd}
+.metric strong {font-variant-numeric:tabular-nums;font-size:27px;line-height:1.2;margin:6px 0 7px;overflow-wrap:anywhere}
+.calc-results .metric strong {font-size:20px}
+.metric .good,.good {color:var(--good)}
+.metric .fair,.fair {color:var(--fair)}
+.metric .poor,.poor {color:var(--poor)}
+.metric .unknown,.unknown {color:var(--muted)}
+.station-location {font-weight:800;font-size:25px;color:#aee4ba}
+details.station-settings {
+  background:#101c17;border-color:#3d5948;border-radius:12px;
+}
+details.station-settings summary {color:#c9dabf;line-height:1.4}
+.station-fields input,.calc-fields input,.calc-fields select,.noise-inputs select {
+  background:#101c18;border-color:#47624f;color:var(--ink);
+  border-radius:8px;min-height:42px;box-shadow:inset 0 1px 4px #0003;
+}
+input::placeholder {color:#9eae9d;opacity:1}
+.track {height:10px;background:#0b1814;border:1px solid #344a3c;box-shadow:inset 0 1px 2px #0005}
+.track span {background:linear-gradient(90deg,#8da06b,#d3de83,#81dfad)}
+#prop {font-size:30px;font-weight:800;letter-spacing:-.03em}
+.mufvalue {font-weight:800;font-size:39px;line-height:1.14;font-variant-numeric:tabular-nums}
+table {border-collapse:separate;border-spacing:0}
+th {background:#101d17;color:#c6d5c6;font-size:12px;text-transform:none;font-weight:700}
+thead th:first-child {border-radius:8px 0 0 8px}
+thead th:last-child {border-radius:0 8px 8px 0}
+td {background:#17261f}
+tbody tr:nth-child(even) td {background:#1c2c24}
+tbody tr:hover td {background:#25392f}
+td.now,tbody tr:nth-child(even) td.now{background:#294236}
+.badge {font-weight:750}
+.solar-card {
+  background:radial-gradient(ellipse at 94% 40%,rgba(169,106,42,.20),transparent 60%),linear-gradient(125deg,#192820,#111c18);
+}
+.solar-image {background:#090e0b;border:1px solid #6a6449;box-shadow:0 8px 32px #0005}
+#radioTools {background:linear-gradient(140deg,#1c2c25,#121f1a)}
+.noise-result {background:#14261e;border-color:#496450;color:#e1ede2}
+.chart {background:#111e18;border:1px solid #334b3c;border-radius:12px;padding:4px 0}
+.chart text {fill:#b6c8b6}
+.chart line {stroke:#354c3e}
+.footer {padding:8px 6px 15px;color:#aebead}
+@media(max-width:900px){
+ header.card {grid-template-columns:125px minmax(0,1fr);grid-template-areas:"logo title" "logo tagline" "logo controls" "clock clock" "status status";gap:8px 18px}
+ header .utc-clock{justify-self:center;width:min(100%,270px);min-width:0;margin:12px 0 0}
+}
+@media(max-width:670px){
+ .container {padding:12px}
+ .card {padding:16px;margin-bottom:14px;border-radius:14px}
+ .columns {gap:0}
+ header.card {grid-template-columns:1fr;grid-template-areas:"logo" "title" "tagline" "clock" "controls" "status";gap:8px;text-align:center;padding:20px 15px 12px}
+ header .brand-logo {justify-self:center;width:118px}
+ header h1 {font-size:clamp(26px,7vw,36px)}
+ header>.muted {font-size:13px}
+ header .tools {justify-content:center;margin-top:7px}
+ header .utc-clock {margin-top:8px;width:230px}
+ header .status {padding:8px 0 2px}
+ .metric {padding:10px;min-width:0}
+ .metric strong {font-size:22px}
+ .calc-results .metric strong {font-size:17px}
+ #prop{font-size:27px}
+ .mufvalue{font-size:35px}
+ th,td{padding:10px 4px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){button,.track span{transition:none}button:hover:not(:disabled){transform:none}}
+
 </style>
 </head>
 <body>
