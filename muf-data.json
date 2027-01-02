@@ -3,13 +3,189 @@
   "stations": [
     {
       "station": {
+        "code": "EB040",
+        "name": "Roquetes, Spain",
+        "latitude": 40.8,
+        "longitude": 0.5
+      },
+      "time": "2027-01-02T15:40:01+00:00",
+      "mufd": 26.537,
+      "cs": 100.0
+    },
+    {
+      "station": {
+        "code": "MHJ45",
+        "name": "Millstone Hill, MA, USA",
+        "latitude": 42.6,
+        "longitude": 288.5
+      },
+      "time": "2027-01-02T15:37:30+00:00",
+      "mufd": 29.856,
+      "cs": 70.0
+    },
+    {
+      "station": {
+        "code": "PQ052",
+        "name": "Pruhonice, Czech Republic",
+        "latitude": 50.0,
+        "longitude": 14.6
+      },
+      "time": "2027-01-02T15:15:00+00:00",
+      "mufd": 19.069,
+      "cs": 80.0
+    },
+    {
+      "station": {
+        "code": "JR055",
+        "name": "Juliusruh, Germany",
+        "latitude": 54.6,
+        "longitude": 13.4
+      },
+      "time": "2027-01-02T15:43:16+00:00",
+      "mufd": 15.914,
+      "cs": 90.0
+    },
+    {
+      "station": {
+        "code": "DB049",
+        "name": "Dourbes, Belgium",
+        "latitude": 50.1,
+        "longitude": 4.6
+      },
+      "time": "2027-01-02T15:40:00+00:00",
+      "mufd": 21.835,
+      "cs": 95.0
+    },
+    {
+      "station": {
+        "code": "CAJ2M",
+        "name": "Cachoeira Paulista, Brazil",
+        "latitude": -22.7,
+        "longitude": 315.0
+      },
+      "time": "2027-01-02T15:40:00+00:00",
+      "mufd": 29.549,
+      "cs": 100.0
+    },
+    {
+      "station": {
+        "code": "NI135",
+        "name": "Nicosia, Cyprus",
+        "latitude": 35.03,
+        "longitude": 33.16
+      },
+      "time": "2027-01-02T15:40:00+00:00",
+      "mufd": 17.606,
+      "cs": 90.0
+    },
+    {
+      "station": {
+        "code": "GR13L",
+        "name": "Grahamstown, South Africa",
+        "latitude": -33.3,
+        "longitude": 26.5
+      },
+      "time": "2027-01-02T15:40:00+00:00",
+      "mufd": 18.713,
+      "cs": 95.0
+    },
+    {
+      "station": {
+        "code": "HE13N",
+        "name": "Hermanus, South Africa",
+        "latitude": -34.42,
+        "longitude": 19.22
+      },
+      "time": "2027-01-02T15:40:00+00:00",
+      "mufd": 19.119,
+      "cs": 90.0
+    },
+    {
+      "station": {
+        "code": "RM041",
+        "name": "Rome, Italy",
+        "latitude": 41.8,
+        "longitude": 12.5
+      },
+      "time": "2027-01-02T15:15:00+00:00",
+      "mufd": 15.6,
+      "cs": -1.0
+    },
+    {
+      "station": {
+        "code": "CB53N",
+        "name": "Canberra, Australia",
+        "latitude": -35.32,
+        "longitude": 149.0
+      },
+      "time": "2027-01-02T15:30:00+00:00",
+      "mufd": 16.599,
+      "cs": -1.0
+    },
+    {
+      "station": {
+        "code": "PE43K",
+        "name": "Perth, Australia",
+        "latitude": -32.0,
+        "longitude": 116.13
+      },
+      "time": "2027-01-02T15:30:00+00:00",
+      "mufd": 15.819,
+      "cs": -1.0
+    },
+    {
+      "station": {
+        "code": "DW41K",
+        "name": "Darwin, Australia",
+        "latitude": -12.45,
+        "longitude": 130.95
+      },
+      "time": "2027-01-02T15:30:00+00:00",
+      "mufd": 24.848,
+      "cs": -1.0
+    },
+    {
+      "station": {
+        "code": "GM037",
+        "name": "Gibilmanna, Italy",
+        "latitude": 37.9,
+        "longitude": 14.0
+      },
+      "time": "2027-01-02T15:40:00+00:00",
+      "mufd": 22.004,
+      "cs": 80.0
+    },
+    {
+      "station": {
+        "code": "SO148",
+        "name": "Sopron, Hungary",
+        "latitude": 47.63,
+        "longitude": 16.72
+      },
+      "time": "2027-01-02T15:40:00+00:00",
+      "mufd": 16.524,
+      "cs": 95.0
+    },
+    {
+      "station": {
+        "code": "RO041",
+        "name": "Rome, Italy RO041",
+        "latitude": 41.8,
+        "longitude": 12.5
+      },
+      "time": "2027-01-02T15:30:00+00:00",
+      "mufd": 18.534,
+      "cs": 65.0
+    },
+    {
+      "station": {
         "code": "TUJ2O",
         "name": "Tucuman, Argentina TUJ2O",
         "latitude": -26.9,
         "longitude": 294.6
       },
-      "time": "2027-01-02T08:00:00+00:00",
-      "mufd": 19.6,
+      "time": "2027-01-02T15:30:00+00:00",
+      "mufd": 27.9,
       "cs": -1.0
     }
   ]
